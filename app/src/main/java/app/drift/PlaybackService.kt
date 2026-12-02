@@ -80,6 +80,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         PlayStats.init(this)
+        Scores.init(this)
         store = PlaylistStore.get(this)
         car = CarLibrary(this)
 
@@ -95,14 +96,28 @@ class PlaybackService : MediaLibraryService() {
             // Back within the first 5 s goes to the previous track, later it restarts.
             .setMaxSeekToPreviousPositionMs(4_999)
             .build()
-        exo.addListener(PlayTracker(exo))
         exo.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refreshLayout()
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshLayout()
             override fun onRepeatModeChanged(repeatMode: Int) = refreshLayout()
         })
         store.onChange = { refreshLayout() }
-        val player = LoopAwarePlayer(exo)
+        val prefs = getSharedPreferences("drift", Context.MODE_PRIVATE)
+        val player = LoopAwarePlayer(
+            exo,
+            weights = { items ->
+                val fav = store.favouriteKeys()
+                val inList = store.playlistKeys()
+                DoubleArray(items.size) { i ->
+                    val k = items[i].driftKey()
+                    Scores.weight(k, k in fav, k in inList)
+                }
+            },
+            luckyKeys = { Scores.luckyKeys() },
+            plain = { prefs.getBoolean("plain_shuffle", false) },
+        )
+        exo.addListener(PlayTracker(exo))
+        exo.addListener(ScoreTracker(player))
 
         val callback = object : MediaLibrarySession.Callback {
             override fun onConnect(
@@ -216,19 +231,20 @@ class PlaybackService : MediaLibraryService() {
                         val hits = car.search(voice)
                         val list = hits.ifEmpty { Catalog.base(this@PlaybackService) }
                         if (hits.isEmpty()) mediaSession.player.shuffleModeEnabled = true
-                        val start = if (hits.isEmpty() && list.isNotEmpty()) list.indices.random() else 0
+                        val items = list.map { it.toMediaItem() }
+                        val start = if (hits.isEmpty()) player.weightedStart(items) else 0
                         return Futures.immediateFuture(
-                            MediaSession.MediaItemsWithStartPosition(list.map { it.toMediaItem() }, start, C.TIME_UNSET)
+                            MediaSession.MediaItemsWithStartPosition(items, start, C.TIME_UNSET)
                         )
                     }
                     // A tap in the car: play the whole list the item belongs to.
                     if (item.localConfiguration == null) {
                         car.plan(item.mediaId)?.let { plan ->
                             plan.shuffle?.let { mediaSession.player.shuffleModeEnabled = it }
+                            val items = plan.tracks.map { it.toMediaItem() }
+                            val start = if (plan.shuffle == true) player.weightedStart(items) else plan.start
                             return Futures.immediateFuture(
-                                MediaSession.MediaItemsWithStartPosition(
-                                    plan.tracks.map { it.toMediaItem() }, plan.start, C.TIME_UNSET
-                                )
+                                MediaSession.MediaItemsWithStartPosition(items, start, C.TIME_UNSET)
                             )
                         }
                     }
@@ -277,23 +293,67 @@ class PlaybackService : MediaLibraryService() {
     }
 }
 
+enum class Nav { NONE, NEXT, PREV }
+
 /**
  * Wraps the player to:
  *  - leave repeat-one when you skip (next, or back to the previous track);
- *  - shuffle by actually reordering the queue (current song first), so the queue
- *    on the phone and in Android Auto shows the real play order. Turning shuffle
- *    off restores the original order. The current song keeps playing throughout.
+ *  - remember whether you last pressed next or back (for skip scoring);
+ *  - shuffle by actually reordering the queue using the learned weights
+ *    (current song first), so every queue view shows the real play order.
+ *    Turning shuffle off restores the original order; the song keeps playing.
  */
-class LoopAwarePlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
+class LoopAwarePlayer(
+    private val exo: ExoPlayer,
+    private val weights: (List<MediaItem>) -> DoubleArray,
+    private val luckyKeys: () -> Set<String>,
+    private val plain: () -> Boolean,
+) : ForwardingPlayer(exo) {
     private var original: List<MediaItem>? = null
+    private var nav = Nav.NONE
+    private var navFraction = 1.0
 
     init {
         // Keep the player's internal shuffle order identical to the queue order.
         exo.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(exo.mediaItemCount))
     }
 
-    private fun exitLoopOne() {
-        if (repeatMode == Player.REPEAT_MODE_ONE) repeatMode = Player.REPEAT_MODE_ALL
+    fun takeNav(): Pair<Nav, Double> {
+        val r = nav to navFraction
+        nav = Nav.NONE
+        navFraction = 1.0
+        return r
+    }
+
+    private fun mark(n: Nav) {
+        nav = n
+        val d = duration
+        navFraction = if (d > 0) currentPosition.toDouble() / d else 1.0
+    }
+
+    /** Weighted shuffle: heavier songs tend to come first; lucky picks land in the top 10. */
+    private fun order(items: List<MediaItem>): List<MediaItem> {
+        if (items.size < 2) return items
+        if (plain()) return items.shuffled()
+        val w = weights(items)
+        val rnd = java.util.Random()
+        val sorted = items.indices
+            .map { i -> i to (-kotlin.math.ln(1.0 - rnd.nextDouble()) / w[i].coerceAtLeast(0.01)) }
+            .sortedBy { it.second }
+            .map { items[it.first] }
+        val lk = luckyKeys()
+        if (lk.isEmpty()) return sorted
+        val luckies = sorted.filter { it.driftKey() in lk }
+        if (luckies.isEmpty()) return sorted
+        val rest = sorted.filter { it.driftKey() !in lk }.toMutableList()
+        luckies.forEach { rest.add(rnd.nextInt(minOf(10, rest.size + 1)), it) }
+        return rest
+    }
+
+    /** Index of the song a weighted shuffle of [items] would start with. */
+    fun weightedStart(items: List<MediaItem>): Int {
+        if (items.isEmpty()) return 0
+        return items.indexOf(order(items).first()).coerceAtLeast(0)
     }
 
     private fun items(): List<MediaItem> = (0 until mediaItemCount).map { getMediaItemAt(it) }
@@ -316,7 +376,7 @@ class LoopAwarePlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
         if (now.size > 1 && k >= 0) {
             if (shuffleModeEnabled) {
                 original = now
-                rebuildAround(emptyList(), now.filterIndexed { i, _ -> i != k }.shuffled())
+                rebuildAround(emptyList(), order(now.filterIndexed { i, _ -> i != k }))
             } else {
                 val orig = original
                 if (orig != null) {
@@ -333,11 +393,12 @@ class LoopAwarePlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+        nav = Nav.NONE
         if (shuffleModeEnabled && mediaItems.size > 1) {
-            val s = if (startIndex in mediaItems.indices) startIndex else mediaItems.indices.random()
+            val s = if (startIndex in mediaItems.indices) startIndex else weightedStart(mediaItems)
             original = mediaItems.toList()
-            val order = listOf(mediaItems[s]) + mediaItems.filterIndexed { i, _ -> i != s }.shuffled()
-            super.setMediaItems(order, 0, startPositionMs)
+            val queue = listOf(mediaItems[s]) + order(mediaItems.filterIndexed { i, _ -> i != s })
+            super.setMediaItems(queue, 0, startPositionMs)
         } else {
             original = null
             super.setMediaItems(mediaItems, startIndex, startPositionMs)
@@ -346,30 +407,52 @@ class LoopAwarePlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
 
     override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
         if (shuffleModeEnabled && mediaItems.size > 1) {
-            setMediaItems(mediaItems, mediaItems.indices.random(), C.TIME_UNSET)
+            original = mediaItems.toList()
+            nav = Nav.NONE
+            super.setMediaItems(order(mediaItems), 0, C.TIME_UNSET)
         } else {
             original = null
             super.setMediaItems(mediaItems, resetPosition)
         }
     }
 
+    override fun seekToDefaultPosition(mediaItemIndex: Int) {
+        nav = Nav.NONE
+        super.seekToDefaultPosition(mediaItemIndex)
+    }
+
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        nav = Nav.NONE
+        super.seekTo(mediaItemIndex, positionMs)
+    }
+
     override fun seekToNext() {
+        mark(Nav.NEXT)
         exitLoopOne()
         super.seekToNext()
     }
 
     override fun seekToNextMediaItem() {
+        mark(Nav.NEXT)
         exitLoopOne()
         super.seekToNextMediaItem()
     }
 
     override fun seekToPrevious() {
-        if (hasPreviousMediaItem() && currentPosition <= maxSeekToPreviousPosition) exitLoopOne()
+        if (hasPreviousMediaItem() && currentPosition <= maxSeekToPreviousPosition) {
+            mark(Nav.PREV)
+            exitLoopOne()
+        }
         super.seekToPrevious()
     }
 
     override fun seekToPreviousMediaItem() {
+        mark(Nav.PREV)
         exitLoopOne()
         super.seekToPreviousMediaItem()
+    }
+
+    private fun exitLoopOne() {
+        if (repeatMode == Player.REPEAT_MODE_ONE) repeatMode = Player.REPEAT_MODE_ALL
     }
 }

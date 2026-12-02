@@ -1,6 +1,8 @@
 package app.drift
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -238,20 +240,21 @@ fun PlaylistOptions(
 }
 
 @Composable
-fun InfoDialog(track: Track, onDismiss: () -> Unit) {
+fun InfoDialog(track: Track, extra: List<Pair<String, String>> = emptyList(), onDismiss: () -> Unit) {
     val added = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(track.addedSec * 1000))
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Deep,
         title = { Text(track.title, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 InfoRow("File", track.fileName)
                 InfoRow("Folder", track.folder.ifEmpty { "/" })
                 InfoRow("Length", formatTime(track.durationMs))
                 InfoRow("Size", formatSize(track.sizeBytes))
                 InfoRow("Format", track.mime.substringAfter('/').uppercase())
                 InfoRow("Added", added)
+                extra.forEach { (k, v) -> InfoRow(k, v) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = Coral) } },

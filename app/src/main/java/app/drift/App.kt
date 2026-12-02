@@ -36,10 +36,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -88,7 +96,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-enum class Tab { Recent, AZ, Playlists }
+enum class Tab { Recent, Fav, Popular, AZ, Playlists }
 
 /** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
 data class MenuTarget(val track: Track, val playlistId: String?)
@@ -116,6 +124,9 @@ fun DriftApp(controller: MediaController?) {
     val store = remember { PlaylistStore.get(context) }
     remember { PlayStats.init(context); true }
     val statsVersion = PlayStats.version.intValue
+    remember { Scores.init(context); true }
+    val scoreVersion = Scores.version.intValue
+    var plainShuffle by remember { mutableStateOf(prefs.getBoolean("plain_shuffle", false)) }
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     var granted by remember { mutableStateOf(hasAudioPermission(context)) }
@@ -218,10 +229,17 @@ fun DriftApp(controller: MediaController?) {
         }
     }
 
-    val visible = remember(tracks, tab, query) {
+    val favKeys = store.favouriteKeys()
+    val listKeys = store.playlistKeys()
+    val visible = remember(tracks, tab, query, scoreVersion, favKeys, listKeys) {
         val q = query.trim().lowercase()
         val f = if (q.isEmpty()) tracks else tracks.filter { it.search.contains(q) }
-        if (tab == Tab.Recent) f.sortedByDescending { it.addedSec } else f
+        when (tab) {
+            Tab.Recent -> f.sortedByDescending { it.addedSec }
+            Tab.Fav -> f.filter { it.key in favKeys }
+            Tab.Popular -> f.sortedByDescending { Scores.earned(it.key, it.key in favKeys, it.key in listKeys) }
+            else -> f
+        }
     }
 
     // The queue in the order it will actually play (respects shuffle).
@@ -248,7 +266,7 @@ fun DriftApp(controller: MediaController?) {
 
     fun trackForKey(k: String): Track? = byKey[k] ?: k.toLongOrNull()?.let { byLongId[it] }
 
-    val autos = remember(tracks, byKey, statsVersion) {
+    val autos = remember(tracks, byKey, statsVersion, scoreVersion) {
         listOf(
             AutoList("auto:recent", "Recently added", AutoKind.Recent,
                 tracks.sortedByDescending { it.addedSec }.take(15), "newest 15"),
@@ -256,6 +274,8 @@ fun DriftApp(controller: MediaController?) {
                 PlayStats.mostPlayedMonth().mapNotNull { trackForKey(it.first) }, "3+ plays in 30 days"),
             AutoList("auto:history", "History", AutoKind.History,
                 PlayStats.history().mapNotNull { trackForKey(it) }, "last 50"),
+            AutoList("auto:rare", "Rarely enjoyed", AutoKind.Rare,
+                tracks.filter { Scores.rarelyEnjoyed(it.key) }.sortedBy { Scores.baseOf(it.key) }, "delete candidates"),
         )
     }
 
@@ -263,7 +283,9 @@ fun DriftApp(controller: MediaController?) {
         val c = controller ?: return
         if (list.isEmpty()) return
         c.shuffleModeEnabled = shuffle
-        c.setMediaItems(list.map { it.toMediaItem() }, index, startMs)
+        // Shuffle: let the learned weights choose the first song too.
+        if (shuffle) c.setMediaItems(list.map { it.toMediaItem() }, true)
+        else c.setMediaItems(list.map { it.toMediaItem() }, index, startMs)
         c.prepare()
         c.play()
     }
@@ -327,6 +349,12 @@ fun DriftApp(controller: MediaController?) {
                 count = tracks.size,
                 folderLabel = baseFolder?.trimEnd('/')?.substringAfterLast('/') ?: "All folders",
                 onFolders = { showFolders = true },
+                plainShuffle = plainShuffle,
+                onTogglePlain = {
+                    plainShuffle = !plainShuffle
+                    prefs.edit().putBoolean("plain_shuffle", plainShuffle).apply()
+                    toast(if (plainShuffle) "Shuffle: plain random" else "Shuffle: learns from you")
+                },
             )
             if (tab != Tab.Playlists) {
                 SearchField(query) { query = it }
@@ -351,10 +379,14 @@ fun DriftApp(controller: MediaController?) {
                 }
             }
             Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Pill("Recent", tab == Tab.Recent) { tab = Tab.Recent }
+                Pill(null, tab == Tab.Fav, icon = Icons.Rounded.Favorite) { tab = Tab.Fav }
+                Pill("Popular", tab == Tab.Popular) { tab = Tab.Popular }
                 Pill("A–Z", tab == Tab.AZ) { tab = Tab.AZ }
                 Pill("Playlists", tab == Tab.Playlists) { tab = Tab.Playlists }
             }
@@ -389,6 +421,7 @@ fun DriftApp(controller: MediaController?) {
                                 AutoKind.Recent -> "No music found."
                                 AutoKind.Top -> "Songs you play 3 or more times in 30 days show up here. A play counts after 20 seconds."
                                 AutoKind.History -> "Songs you play for 20 seconds or more show up here."
+                                AutoKind.Rare -> "Songs you keep skipping (6 or more skips beyond full plays) show up here. Candidates to delete."
                             },
                         )
                     }
@@ -420,6 +453,10 @@ fun DriftApp(controller: MediaController?) {
                     )
                     tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No music in this folder", color = Mist)
+                    }
+                    tab == Tab.Fav && visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No favourites yet. Tap ♥ on Now Playing or in a song's ⋮ menu.", color = Mist,
+                            modifier = Modifier.padding(32.dp))
                     }
                     else -> TrackList(
                         list = visible,
@@ -573,7 +610,26 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
-    infoFor?.let { t -> InfoDialog(t) { infoFor = null } }
+    infoFor?.let { t ->
+        val k = t.key
+        val fav = k in favKeys
+        val inList = k in listKeys
+        val parts = buildList {
+            add("base %.2f".format(Scores.baseOf(k)))
+            val n = Scores.neglect(k)
+            if (n > 0) add("not played +%.2f".format(n))
+            if (fav) add("♥ +4")
+            if (inList) add("playlist +1")
+        }
+        val rows = buildList {
+            add("Shuffle weight" to "%.2f = %s".format(Scores.weight(k, fav, inList), parts.joinToString(" + ")))
+            if (Scores.isLucky(k)) add("Lucky pick" to "In the top 10 of your next shuffle")
+            add("Plays (20 s or more)" to PlayStats.totalPlays(k).toString())
+            add("Finished / skipped" to "${Scores.finishes(k)} / ${Scores.skipCount(k)}")
+            add("Last played" to (Scores.daysAgo(k)?.let { if (it == 0) "Today" else "$it Drift days ago" } ?: "Not yet"))
+        }
+        InfoDialog(t, rows) { infoFor = null }
+    }
 
     if (showQueue && controller != null) {
         QueueSheet(
@@ -620,7 +676,14 @@ fun DriftApp(controller: MediaController?) {
 
 @OptIn(ExperimentalTextApi::class)
 @Composable
-private fun Header(count: Int, folderLabel: String, onFolders: () -> Unit) {
+private fun Header(
+    count: Int,
+    folderLabel: String,
+    onFolders: () -> Unit,
+    plainShuffle: Boolean,
+    onTogglePlain: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -664,6 +727,27 @@ private fun Header(count: Int, folderLabel: String, onFolders: () -> Unit) {
             )
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Choose folder", tint = Mist, modifier = Modifier.size(18.dp))
         }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Settings", tint = Mist)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Deep) {
+                DropdownMenuItem(
+                    text = { Text("Plain random shuffle", color = TextHi) },
+                    trailingIcon = {
+                        Checkbox(
+                            checked = plainShuffle,
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(checkedColor = Coral, checkmarkColor = Ink),
+                        )
+                    },
+                    onClick = {
+                        onTogglePlain()
+                        menu = false
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -692,20 +776,25 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun Pill(label: String?, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) Coral.copy(alpha = 0.18f) else Deep)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp)
+            .padding(horizontal = if (label == null) 12.dp else 16.dp, vertical = 7.dp)
     ) {
-        Text(
-            label,
-            color = if (selected) Coral else Mist,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-        )
+        if (icon != null) {
+            Icon(icon, contentDescription = "Favourites", tint = if (selected) Coral else Mist, modifier = Modifier.size(20.dp))
+        }
+        if (label != null) {
+            Text(
+                label,
+                color = if (selected) Coral else Mist,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            )
+        }
     }
 }
 

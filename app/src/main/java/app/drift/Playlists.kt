@@ -83,6 +83,12 @@ class PlaylistStore private constructor(context: Context) {
     fun remove(id: String, track: Track) =
         update(id) { p -> p.copy(entries = p.entries.filterNot { it.key == track.key || it.trackId == track.id }) }
 
+    fun favouriteKeys(): Set<String> = get(FAV)?.entries?.map { it.key }?.toSet().orEmpty()
+
+    /** Songs in any of your own playlists (not Favourites, not saved searches). */
+    fun playlistKeys(): Set<String> =
+        playlists.filter { !it.isFavourites && !it.isSearch }.flatMap { p -> p.entries.map { it.key } }.toSet()
+
     fun isFavourite(track: Track): Boolean =
         get(FAV)?.entries?.any { it.key == track.key || it.trackId == track.id } == true
 

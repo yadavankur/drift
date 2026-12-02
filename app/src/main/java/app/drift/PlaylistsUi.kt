@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class AutoKind { Recent, Top, History }
+enum class AutoKind { Recent, Top, History, Rare }
 
 /** Playlists the app builds by itself; not editable. */
 data class AutoList(val id: String, val name: String, val kind: AutoKind, val tracks: List<Track>, val hint: String)
@@ -76,6 +77,7 @@ fun AutoArt(kind: AutoKind, size: Dp) = when (kind) {
     AutoKind.Recent -> IconTile(Icons.Rounded.NewReleases, listOf(Foam, Amber), size)
     AutoKind.Top -> IconTile(Icons.Rounded.TrendingUp, listOf(Color(0xFFB388FF), Coral), size)
     AutoKind.History -> IconTile(Icons.Rounded.History, listOf(Color(0xFF8A93A8), Foam), size)
+    AutoKind.Rare -> IconTile(Icons.Rounded.ThumbDown, listOf(Color(0xFF6B7280), Color(0xFFFF6B6B)), size)
 }
 
 @Composable

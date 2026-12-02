@@ -26,6 +26,9 @@ data class Track(
     val key: String,
 )
 
+/** The fingerprint a queue item carries (falls back to its id). */
+fun MediaItem.driftKey(): String = mediaMetadata.extras?.getString("key") ?: mediaId
+
 val Track.art: Uri get() = ArtProvider.uriForTrack(this)
 
 fun Track.toMediaItem(): MediaItem =
