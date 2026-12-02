@@ -1,19 +1,26 @@
 package app.drift
 
 import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +40,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -51,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +86,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+enum class Tab { Recent, AZ, Playlists }
+
+/** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
+data class MenuTarget(val track: Track, val playlistId: String?)
+
 private fun neededPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= 33) {
         arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
@@ -96,6 +111,8 @@ private fun hasAudioPermission(context: Context): Boolean {
 fun DriftApp(controller: MediaController?) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("drift", Context.MODE_PRIVATE) }
+    val store = remember { PlaylistStore(context) }
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     var granted by remember { mutableStateOf(hasAudioPermission(context)) }
     val launcher = rememberLauncherForActivityResult(
@@ -105,21 +122,42 @@ fun DriftApp(controller: MediaController?) {
         if (!granted) launcher.launch(neededPermissions())
     }
 
-    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
-    LaunchedEffect(granted) {
-        if (granted) tracks = withContext(Dispatchers.IO) { Library.scan(context) }
+    var scanKey by remember { mutableIntStateOf(0) }
+    var scanned by remember { mutableStateOf(false) }
+    var allTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    LaunchedEffect(granted, scanKey) {
+        if (granted) {
+            allTracks = withContext(Dispatchers.IO) { Library.scan(context) }
+            scanned = true
+        }
     }
-    val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
+    var baseFolder by remember { mutableStateOf(prefs.getString("base_folder", null)) }
+    val tracks = remember(allTracks, baseFolder) {
+        val b = baseFolder
+        if (b == null) allTracks else allTracks.filter { it.folder.startsWith(b, ignoreCase = true) }
+    }
+    val byId = remember(allTracks) { allTracks.associateBy { it.id.toString() } }
+    val byLongId = remember(allTracks) { allTracks.associateBy { it.id } }
+    val byKey = remember(allTracks) { allTracks.associateBy { it.key } }
 
     var currentId by remember { mutableStateOf<String?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var shuffleOn by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var showNow by remember { mutableStateOf(false) }
-    var sortRecent by remember { mutableStateOf(true) }
+    var tab by remember { mutableStateOf(Tab.Recent) }
     var query by remember { mutableStateOf("") }
     var resumeDismissed by remember { mutableStateOf(false) }
+
+    var openPlaylist by remember { mutableStateOf<String?>(null) }
+    var menuFor by remember { mutableStateOf<MenuTarget?>(null) }
+    var pickPlaylistFor by remember { mutableStateOf<List<Track>?>(null) }
+    var newPlaylistWith by remember { mutableStateOf<List<Track>?>(null) }
+    var editPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var infoFor by remember { mutableStateOf<Track?>(null) }
+    var showFolders by remember { mutableStateOf(false) }
 
     DisposableEffect(controller) {
         val c = controller
@@ -138,16 +176,20 @@ fun DriftApp(controller: MediaController?) {
                 override fun onShuffleModeEnabledChanged(enabled: Boolean) {
                     shuffleOn = enabled
                 }
+
+                override fun onRepeatModeChanged(mode: Int) {
+                    repeatMode = mode
+                }
             }
             c.addListener(listener)
             isPlaying = c.isPlaying
             currentId = c.currentMediaItem?.mediaId
             shuffleOn = c.shuffleModeEnabled
+            repeatMode = c.repeatMode
             onDispose { c.removeListener(listener) }
         }
     }
 
-    // Progress ticker; also remembers where you were for "resume".
     LaunchedEffect(controller) {
         val c = controller ?: return@LaunchedEffect
         var tick = 0
@@ -165,10 +207,10 @@ fun DriftApp(controller: MediaController?) {
         }
     }
 
-    val visible = remember(tracks, sortRecent, query) {
+    val visible = remember(tracks, tab, query) {
         val q = query.trim().lowercase()
         val f = if (q.isEmpty()) tracks else tracks.filter { it.search.contains(q) }
-        if (sortRecent) f.sortedByDescending { it.addedSec } else f
+        if (tab == Tab.Recent) f.sortedByDescending { it.addedSec } else f
     }
 
     fun playFrom(list: List<Track>, index: Int, startMs: Long = 0L, shuffle: Boolean = false) {
@@ -180,25 +222,77 @@ fun DriftApp(controller: MediaController?) {
         c.play()
     }
 
+    fun playNext(t: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) playFrom(listOf(t), 0)
+        else c.addMediaItem(c.currentMediaItemIndex + 1, t.toMediaItem())
+        toast("Playing next")
+    }
+
+    fun addToQueue(t: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) playFrom(listOf(t), 0) else c.addMediaItem(t.toMediaItem())
+        toast("Added to queue")
+    }
+
+    val deleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            scanKey++
+            toast("Deleted")
+        }
+    }
+
+    fun requestDelete(t: Track) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val pi = MediaStore.createDeleteRequest(context.contentResolver, listOf(t.uri))
+                deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            } else {
+                context.contentResolver.delete(t.uri, null, null)
+                scanKey++
+                toast("Deleted")
+            }
+        } catch (e: SecurityException) {
+            if (Build.VERSION.SDK_INT >= 29 && e is RecoverableSecurityException) {
+                deleteLauncher.launch(
+                    IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build()
+                )
+            } else {
+                toast("Couldn't delete this file")
+            }
+        } catch (e: Exception) {
+            toast("Couldn't delete this file")
+        }
+    }
+
     val lastId = remember { prefs.getString("last_id", null) }
     val resumeTrack = lastId?.let { byId[it] }
     val current = currentId?.let { byId[it] }
     val showResume = !resumeDismissed && current == null && resumeTrack != null && controller != null
 
+    BackHandler(enabled = openPlaylist != null) { openPlaylist = null }
     BackHandler(enabled = showNow) { showNow = false }
 
     Box(Modifier.fillMaxSize().background(Ink)) {
         Column(Modifier.fillMaxSize()) {
-            Header(tracks.size)
-            SearchField(query) { query = it }
+            Header(
+                count = tracks.size,
+                folderLabel = baseFolder?.trimEnd('/')?.substringAfterLast('/') ?: "All folders",
+                onFolders = { showFolders = true },
+            )
+            if (tab != Tab.Playlists) SearchField(query) { query = it }
             Row(
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Pill("Recent", sortRecent) { sortRecent = true }
-                Pill("A–Z", !sortRecent) { sortRecent = false }
+                Pill("Recent", tab == Tab.Recent) { tab = Tab.Recent }
+                Pill("A–Z", tab == Tab.AZ) { tab = Tab.AZ }
+                Pill("Playlists", tab == Tab.Playlists) { tab = Tab.Playlists }
             }
             Box(Modifier.weight(1f)) {
+                val open = openPlaylist?.let { store.get(it) }
                 when {
                     !granted -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Button(
@@ -206,17 +300,48 @@ fun DriftApp(controller: MediaController?) {
                             colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink),
                         ) { Text("Allow access to music") }
                     }
-                    tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    !scanned -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Looking for music…", color = Mist)
                     }
-                    else -> TrackList(visible, sortRecent, currentId, isPlaying) { i -> playFrom(visible, i) }
+                    tab == Tab.Playlists && open != null -> {
+                        val list = store.resolve(open, byLongId, byKey)
+                        PlaylistDetail(
+                            playlist = open,
+                            tracks = list,
+                            currentId = currentId,
+                            isPlaying = isPlaying,
+                            onBack = { openPlaylist = null },
+                            onEdit = { editPlaylist = open },
+                            onPlay = { i -> playFrom(list, i) },
+                            onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true) },
+                            onMenu = { t -> menuFor = MenuTarget(t, open.id) },
+                        )
+                    }
+                    tab == Tab.Playlists -> PlaylistList(
+                        playlists = store.playlists,
+                        countOf = { p -> store.resolve(p, byLongId, byKey).size },
+                        onOpen = { p -> openPlaylist = p.id },
+                        onEdit = { p -> editPlaylist = p },
+                        onNew = { newPlaylistWith = emptyList() },
+                    )
+                    tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No music in this folder", color = Mist)
+                    }
+                    else -> TrackList(
+                        list = visible,
+                        grouped = tab == Tab.Recent,
+                        currentId = currentId,
+                        isPlaying = isPlaying,
+                        onPlay = { i -> playFrom(visible, i) },
+                        onMenu = { t -> menuFor = MenuTarget(t, null) },
+                    )
                 }
             }
             if (showResume && resumeTrack != null) {
                 ResumeBanner(
                     track = resumeTrack,
                     onPlay = {
-                        val list = if (visible.any { it.id == resumeTrack.id }) visible else tracks
+                        val list = if (visible.any { it.id == resumeTrack.id }) visible else allTracks
                         val i = list.indexOfFirst { it.id == resumeTrack.id }.coerceAtLeast(0)
                         playFrom(list, i, prefs.getLong("last_pos", 0L))
                         resumeDismissed = true
@@ -238,13 +363,15 @@ fun DriftApp(controller: MediaController?) {
             Spacer(Modifier.navigationBarsPadding())
         }
 
-        ShuffleFab(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = if (current != null || showResume) 100.dp else 24.dp)
-        ) {
-            if (visible.isNotEmpty()) playFrom(visible, visible.indices.random(), shuffle = true)
+        if (tab != Tab.Playlists) {
+            ShuffleFab(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = if (current != null || showResume) 100.dp else 24.dp)
+            ) {
+                if (visible.isNotEmpty()) playFrom(visible, visible.indices.random(), shuffle = true)
+            }
         }
 
         AnimatedVisibility(
@@ -259,26 +386,122 @@ fun DriftApp(controller: MediaController?) {
                     positionMs = positionMs,
                     durationMs = durationMs,
                     shuffleOn = shuffleOn,
+                    repeatMode = repeatMode,
+                    isFavourite = store.isFavourite(current),
                     onClose = { showNow = false },
                     onToggle = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
                     onPrev = { controller?.seekToPreviousMediaItem() },
                     onNext = { controller?.seekToNextMediaItem() },
                     onSeek = { controller?.seekTo(it) },
                     onShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
+                    onRepeat = {
+                        controller?.let {
+                            it.repeatMode = when (it.repeatMode) {
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                else -> Player.REPEAT_MODE_OFF
+                            }
+                        }
+                    },
+                    onFavourite = { store.toggleFavourite(current) },
+                    onAddToPlaylist = { pickPlaylistFor = listOf(current) },
                 )
             }
         }
+    }
+
+    // ---------- sheets & dialogs ----------
+    menuFor?.let { target ->
+        val t = target.track
+        val fromPlaylist = target.playlistId?.let { store.get(it) }
+        TrackMenu(
+            track = t,
+            isFavourite = store.isFavourite(t),
+            fromPlaylist = fromPlaylist,
+            onDismiss = { menuFor = null },
+            onPlayNext = { playNext(t) },
+            onAddToQueue = { addToQueue(t) },
+            onAddToPlaylist = { pickPlaylistFor = listOf(t) },
+            onFavourite = {
+                val fav = store.toggleFavourite(t)
+                toast(if (fav) "Added to Favourites" else "Removed from Favourites")
+            },
+            onInfo = { infoFor = t },
+            onRemoveFromPlaylist = { fromPlaylist?.let { store.remove(it.id, t) } },
+            onDelete = { requestDelete(t) },
+        )
+    }
+
+    pickPlaylistFor?.let { picked ->
+        PlaylistPicker(
+            playlists = store.playlists,
+            onPick = { p ->
+                val n = store.add(p.id, picked)
+                toast(if (n == 0) "Already in ${p.name}" else "Added to ${p.name}")
+                pickPlaylistFor = null
+            },
+            onNew = {
+                newPlaylistWith = picked
+                pickPlaylistFor = null
+            },
+            onDismiss = { pickPlaylistFor = null },
+        )
+    }
+
+    newPlaylistWith?.let { with ->
+        NameDialog(
+            title = "New playlist",
+            initial = "",
+            confirmLabel = "Create",
+            onConfirm = { name ->
+                val p = store.create(name)
+                if (with.isNotEmpty()) {
+                    store.add(p.id, with)
+                    toast("Added to ${p.name}")
+                }
+                newPlaylistWith = null
+            },
+            onDismiss = { newPlaylistWith = null },
+        )
+    }
+
+    editPlaylist?.let { p ->
+        PlaylistOptions(
+            playlist = p,
+            onRename = { name -> store.rename(p.id, name) },
+            onDelete = {
+                store.delete(p.id)
+                if (openPlaylist == p.id) openPlaylist = null
+            },
+            onDismiss = { editPlaylist = null },
+        )
+    }
+
+    infoFor?.let { t -> InfoDialog(t) { infoFor = null } }
+
+    if (showFolders) {
+        FolderDialog(
+            folders = remember(allTracks) { Library.folders(allTracks) },
+            selected = baseFolder,
+            total = allTracks.size,
+            onPick = { f ->
+                baseFolder = f
+                prefs.edit().putString("base_folder", f).apply()
+                showFolders = false
+            },
+            onDismiss = { showFolders = false },
+        )
     }
 }
 
 @OptIn(ExperimentalTextApi::class)
 @Composable
-private fun Header(count: Int) {
+private fun Header(count: Int, folderLabel: String, onFolders: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         Text(
@@ -297,6 +520,26 @@ private fun Header(count: Int) {
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(bottom = 9.dp),
         )
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier
+                .padding(bottom = 4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Deep)
+                .clickable(onClick = onFolders)
+                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                folderLabel,
+                color = TextHi,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 2.dp),
+            )
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Choose folder", tint = Mist, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -343,12 +586,13 @@ private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TrackList(
+fun TrackList(
     list: List<Track>,
     grouped: Boolean,
     currentId: String?,
     isPlaying: Boolean,
     onPlay: (Int) -> Unit,
+    onMenu: (Track) -> Unit,
 ) {
     val nowSec = remember { System.currentTimeMillis() / 1000 }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -362,7 +606,7 @@ private fun TrackList(
                 }
             }
             item(key = t.id) {
-                TrackRow(t, t.id.toString() == currentId, isPlaying) { onPlay(i) }
+                TrackRow(t, t.id.toString() == currentId, isPlaying, onClick = { onPlay(i) }, onMenu = { onMenu(t) })
             }
         }
     }
@@ -379,14 +623,15 @@ private fun SectionHeader(label: String) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackRow(t: Track, current: Boolean, isPlaying: Boolean, onClick: () -> Unit) {
+private fun TrackRow(t: Track, current: Boolean, isPlaying: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .background(if (current) Coral.copy(alpha = 0.08f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onMenu)
+            .padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TrackArt(t.title, 48.dp)
@@ -413,6 +658,9 @@ private fun TrackRow(t: Track, current: Boolean, isPlaying: Boolean, onClick: ()
             Equalizer(Coral, isPlaying)
         } else {
             Text(formatTime(t.durationMs), color = Mist, style = MaterialTheme.typography.labelMedium)
+        }
+        IconButton(onClick = onMenu) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = Mist)
         }
     }
 }
@@ -465,13 +713,7 @@ private fun MiniPlayer(
             TrackArt(track.title, 44.dp, corner = 10.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    color = TextHi,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(track.title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     track.subtitle,
                     color = Mist,

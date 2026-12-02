@@ -25,9 +25,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -53,10 +58,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
 
 @Composable
 fun NowPlaying(
@@ -65,12 +70,17 @@ fun NowPlaying(
     positionMs: Long,
     durationMs: Long,
     shuffleOn: Boolean,
+    repeatMode: Int,
+    isFavourite: Boolean,
     onClose: () -> Unit,
     onToggle: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
     onShuffle: () -> Unit,
+    onRepeat: () -> Unit,
+    onFavourite: () -> Unit,
+    onAddToPlaylist: () -> Unit,
 ) {
     val h = hueFor(track.title)
     val glowA = Color.hsv(h, 0.6f, 0.8f)
@@ -133,7 +143,9 @@ fun NowPlaying(
                 Spacer(Modifier.weight(1f))
                 Text("NOW DRIFTING", color = Mist, style = MaterialTheme.typography.labelMedium, letterSpacing = 3.sp)
                 Spacer(Modifier.weight(1f))
-                Spacer(Modifier.size(48.dp))
+                IconButton(onClick = onAddToPlaylist) {
+                    Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = TextHi)
+                }
             }
 
             Spacer(Modifier.weight(1f))
@@ -153,18 +165,28 @@ fun NowPlaying(
 
             Spacer(Modifier.weight(1f))
 
-            Text(
-                track.title,
-                color = TextHi,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(track.subtitle, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
-
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        track.title,
+                        color = TextHi,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(track.subtitle, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = onFavourite) {
+                    Icon(
+                        if (isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Favourite",
+                        tint = if (isFavourite) Coral else TextHi,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
 
             Slider(
@@ -221,7 +243,13 @@ fun NowPlaying(
                 IconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = TextHi, modifier = Modifier.size(38.dp))
                 }
-                Spacer(Modifier.size(48.dp))
+                IconButton(onClick = onRepeat) {
+                    Icon(
+                        if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        contentDescription = "Repeat",
+                        tint = if (repeatMode == Player.REPEAT_MODE_OFF) Mist else Coral,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
