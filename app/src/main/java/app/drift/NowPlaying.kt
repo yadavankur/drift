@@ -28,11 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -83,7 +82,7 @@ fun NowPlaying(
     onRepeat: () -> Unit,
     onFavourite: () -> Unit,
     onAddToPlaylist: () -> Unit,
-    nextTitle: String?,
+    upNext: Track?,
     onQueue: () -> Unit,
 ) {
     val h = hueFor(track.title)
@@ -255,7 +254,7 @@ fun NowPlaying(
                     )
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -265,20 +264,18 @@ fun NowPlaying(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Coral)
+                Text("UP NEXT", color = Mist, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
                 Spacer(Modifier.size(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("UP NEXT", color = Mist, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
-                    Text(
-                        nextTitle ?: "Nothing queued · Next restarts this song",
-                        color = if (nextTitle != null) TextHi else Mist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Show queue", tint = Mist)
+                Text(
+                    upNext?.title ?: "End of queue",
+                    color = TextHi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Rounded.QueueMusic, contentDescription = "Show queue", tint = Mist)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

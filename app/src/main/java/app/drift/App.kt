@@ -81,8 +81,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -91,7 +91,7 @@ import kotlinx.coroutines.withContext
 enum class Tab { Recent, AZ, Playlists }
 
 /** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
-data class MenuTarget(val track: Track, val playlistId: String?, val list: List<Track>)
+data class MenuTarget(val track: Track, val playlistId: String?)
 
 private fun neededPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= 33) {
@@ -114,6 +114,8 @@ fun DriftApp(controller: MediaController?) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("drift", Context.MODE_PRIVATE) }
     val store = remember { PlaylistStore(context) }
+    remember { PlayStats.init(context); true }
+    val statsVersion = PlayStats.version.intValue
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     var granted by remember { mutableStateOf(hasAudioPermission(context)) }
@@ -161,6 +163,7 @@ fun DriftApp(controller: MediaController?) {
     var infoFor by remember { mutableStateOf<Track?>(null) }
     var showFolders by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    var saveSearch by remember { mutableStateOf<String?>(null) }
     var queueVersion by remember { mutableIntStateOf(0) }
 
     DisposableEffect(controller) {
@@ -221,6 +224,41 @@ fun DriftApp(controller: MediaController?) {
         if (tab == Tab.Recent) f.sortedByDescending { it.addedSec } else f
     }
 
+    // The queue in the order it will actually play (respects shuffle).
+    val queue = remember(controller, queueVersion, shuffleOn, currentId, byId) {
+        val c = controller ?: return@remember emptyList<QueueEntry>()
+        val tl = c.currentTimeline
+        if (tl.isEmpty) return@remember emptyList<QueueEntry>()
+        val out = mutableListOf<QueueEntry>()
+        var i = tl.getFirstWindowIndex(c.shuffleModeEnabled)
+        while (i != C.INDEX_UNSET && out.size < tl.windowCount) {
+            out += QueueEntry(i, byId[c.getMediaItemAt(i).mediaId])
+            i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+        }
+        out
+    }
+    val queuePos = queue.indexOfFirst { it.index == (controller?.currentMediaItemIndex ?: -1) }
+    val upNext = when {
+        queuePos < 0 -> null
+        repeatMode == Player.REPEAT_MODE_ONE -> queue[queuePos].track
+        queuePos + 1 < queue.size -> queue[queuePos + 1].track
+        repeatMode == Player.REPEAT_MODE_ALL -> queue.firstOrNull()?.track
+        else -> null
+    }
+
+    fun trackForKey(k: String): Track? = byKey[k] ?: k.toLongOrNull()?.let { byLongId[it] }
+
+    val autos = remember(tracks, byKey, statsVersion) {
+        listOf(
+            AutoList("auto:recent", "Recently added", AutoKind.Recent,
+                tracks.sortedByDescending { it.addedSec }.take(15), "newest 15"),
+            AutoList("auto:top", "Most played", AutoKind.Top,
+                PlayStats.mostPlayedMonth().mapNotNull { trackForKey(it.first) }, "3+ plays in 30 days"),
+            AutoList("auto:history", "History", AutoKind.History,
+                PlayStats.history().mapNotNull { trackForKey(it) }, "last 50"),
+        )
+    }
+
     fun playFrom(list: List<Track>, index: Int, startMs: Long = 0L, shuffle: Boolean = false) {
         val c = controller ?: return
         if (list.isEmpty()) return
@@ -241,26 +279,6 @@ fun DriftApp(controller: MediaController?) {
         val c = controller ?: return
         if (c.mediaItemCount == 0) playFrom(listOf(t), 0) else c.addMediaItem(t.toMediaItem())
         toast("Added to queue")
-    }
-
-    /** Next track if there is one; otherwise restart the current song. */
-    fun next() {
-        val c = controller ?: return
-        if (c.hasNextMediaItem()) c.seekToNextMediaItem() else c.seekTo(0)
-    }
-
-    /** Queue indexes still to play, in the order they will play (respects shuffle). */
-    fun upNext(): List<Int> {
-        val c = controller ?: return emptyList()
-        val tl = c.currentTimeline
-        if (tl.isEmpty) return emptyList()
-        val out = mutableListOf<Int>()
-        var i = tl.getNextWindowIndex(c.currentMediaItemIndex, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
-        while (i != C.INDEX_UNSET && out.size < 1000) {
-            out += i
-            i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
-        }
-        return out
     }
 
     val deleteLauncher = rememberLauncherForActivityResult(
@@ -310,7 +328,28 @@ fun DriftApp(controller: MediaController?) {
                 folderLabel = baseFolder?.trimEnd('/')?.substringAfterLast('/') ?: "All folders",
                 onFolders = { showFolders = true },
             )
-            if (tab != Tab.Playlists) SearchField(query) { query = it }
+            if (tab != Tab.Playlists) {
+                SearchField(query) { query = it }
+                if (query.trim().length >= 3) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { saveSearch = query.trim() }
+                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = Foam, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "Save \"${query.trim()}\" as a playlist · ${visible.size} tracks",
+                            color = Foam,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             Row(
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -320,6 +359,7 @@ fun DriftApp(controller: MediaController?) {
                 Pill("Playlists", tab == Tab.Playlists) { tab = Tab.Playlists }
             }
             Box(Modifier.weight(1f)) {
+                val openAuto = openPlaylist?.let { id -> autos.firstOrNull { it.id == id } }
                 val open = openPlaylist?.let { store.get(it) }
                 when {
                     !granted -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -331,25 +371,50 @@ fun DriftApp(controller: MediaController?) {
                     !scanned -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Looking for music…", color = Mist)
                     }
-                    tab == Tab.Playlists && open != null -> {
-                        val list = store.resolve(open, byLongId, byKey)
+                    tab == Tab.Playlists && openAuto != null -> {
+                        val list = openAuto.tracks
                         PlaylistDetail(
-                            playlist = open,
+                            title = openAuto.name,
+                            subtitle = "${list.size} tracks · ${openAuto.hint}",
+                            art = { AutoArt(openAuto.kind, 56.dp) },
                             tracks = list,
                             currentId = currentId,
                             isPlaying = isPlaying,
                             onBack = { openPlaylist = null },
-                            onEdit = { editPlaylist = open },
-                            onPlay = { i -> playFrom(listOf(list[i]), 0) },
-                            onPlayAll = { playFrom(list, 0) },
+                            onEdit = null,
+                            onPlay = { i -> playFrom(list, i) },
                             onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true) },
-                            onMenu = { t -> menuFor = MenuTarget(t, open.id, list) },
+                            onMenu = { t -> menuFor = MenuTarget(t, null) },
+                            emptyText = when (openAuto.kind) {
+                                AutoKind.Recent -> "No music found."
+                                AutoKind.Top -> "Songs you play 3 or more times in 30 days show up here. A play counts after 20 seconds."
+                                AutoKind.History -> "Songs you play for 20 seconds or more show up here."
+                            },
+                        )
+                    }
+                    tab == Tab.Playlists && open != null -> {
+                        val list = store.resolve(open, byLongId, byKey, allTracks)
+                        PlaylistDetail(
+                            title = open.name,
+                            subtitle = if (open.isSearch) "Search: \"${open.query}\" · ${list.size} tracks" else "${list.size} tracks",
+                            art = { PlaylistArt(open, 56.dp) },
+                            tracks = list,
+                            currentId = currentId,
+                            isPlaying = isPlaying,
+                            onBack = { openPlaylist = null },
+                            onEdit = if (open.isFavourites) null else ({ editPlaylist = open }),
+                            onPlay = { i -> playFrom(list, i) },
+                            onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true) },
+                            onMenu = { t -> menuFor = MenuTarget(t, if (open.isSearch) null else open.id) },
+                            emptyText = if (open.isSearch) "Nothing matches this search right now."
+                            else "Nothing here yet. Tap ⋮ on any track and choose Add to playlist.",
                         )
                     }
                     tab == Tab.Playlists -> PlaylistList(
                         playlists = store.playlists,
-                        countOf = { p -> store.resolve(p, byLongId, byKey).size },
-                        onOpen = { p -> openPlaylist = p.id },
+                        autos = autos,
+                        countOf = { p -> store.resolve(p, byLongId, byKey, allTracks).size },
+                        onOpen = { id -> openPlaylist = id },
                         onEdit = { p -> editPlaylist = p },
                         onNew = { newPlaylistWith = emptyList() },
                     )
@@ -361,8 +426,8 @@ fun DriftApp(controller: MediaController?) {
                         grouped = tab == Tab.Recent,
                         currentId = currentId,
                         isPlaying = isPlaying,
-                        onPlay = { i -> playFrom(listOf(visible[i]), 0) },
-                        onMenu = { t -> menuFor = MenuTarget(t, null, visible) },
+                        onPlay = { i -> playFrom(visible, i) },
+                        onMenu = { t -> menuFor = MenuTarget(t, null) },
                     )
                 }
             }
@@ -386,7 +451,7 @@ fun DriftApp(controller: MediaController?) {
                     progress = frac,
                     onOpen = { showNow = true },
                     onToggle = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    onNext = { next() },
+                    onNext = { controller?.seekToNext() },
                 )
             }
             Spacer(Modifier.navigationBarsPadding())
@@ -419,8 +484,8 @@ fun DriftApp(controller: MediaController?) {
                     isFavourite = store.isFavourite(current),
                     onClose = { showNow = false },
                     onToggle = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    onPrev = { controller?.seekToPreviousMediaItem() },
-                    onNext = { next() },
+                    onPrev = { controller?.seekToPrevious() },
+                    onNext = { controller?.seekToNext() },
                     onSeek = { controller?.seekTo(it) },
                     onShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
                     onRepeat = {
@@ -434,9 +499,7 @@ fun DriftApp(controller: MediaController?) {
                     },
                     onFavourite = { store.toggleFavourite(current) },
                     onAddToPlaylist = { pickPlaylistFor = listOf(current) },
-                    nextTitle = remember(queueVersion, currentId, shuffleOn) {
-                        upNext().firstOrNull()?.let { i -> controller?.getMediaItemAt(i)?.mediaMetadata?.title?.toString() }
-                    },
+                    upNext = upNext,
                     onQueue = { showQueue = true },
                 )
             }
@@ -453,10 +516,6 @@ fun DriftApp(controller: MediaController?) {
             fromPlaylist = fromPlaylist,
             onDismiss = { menuFor = null },
             onPlayNext = { playNext(t) },
-            onPlayAllFromHere = {
-                val i = target.list.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
-                playFrom(target.list, i)
-            },
             onAddToQueue = { addToQueue(t) },
             onAddToPlaylist = { pickPlaylistFor = listOf(t) },
             onFavourite = {
@@ -517,22 +576,30 @@ fun DriftApp(controller: MediaController?) {
     infoFor?.let { t -> InfoDialog(t) { infoFor = null } }
 
     if (showQueue && controller != null) {
-        val c = controller
-        val indexes = remember(queueVersion, currentId, shuffleOn) { upNext() }
         QueueSheet(
-            current = current,
-            items = indexes.map { i ->
-                val item = c.getMediaItemAt(i)
-                QueueItem(
-                    index = i,
-                    track = byId[item.mediaId],
-                    title = item.mediaMetadata.title?.toString() ?: "Unknown",
-                    subtitle = item.mediaMetadata.artist?.toString() ?: "",
-                )
+            entries = queue,
+            currentPos = queuePos,
+            isPlaying = isPlaying,
+            onJump = { i ->
+                controller.seekToDefaultPosition(i)
+                controller.play()
             },
-            onJump = { i -> c.seekToDefaultPosition(i); c.play() },
-            onRemove = { i -> c.removeMediaItem(i) },
+            onRemove = { i -> controller.removeMediaItem(i) },
             onDismiss = { showQueue = false },
+        )
+    }
+
+    saveSearch?.let { q ->
+        NameDialog(
+            title = "Save search as playlist",
+            initial = q,
+            confirmLabel = "Save",
+            onConfirm = { name ->
+                store.createSearch(name, q)
+                toast("Saved. It updates as your music changes.")
+                saveSearch = null
+            },
+            onDismiss = { saveSearch = null },
         )
     }
 

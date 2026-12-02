@@ -10,8 +10,10 @@ import java.util.UUID
 /** A playlist entry remembers both the MediaStore id and a fingerprint, so it survives rescans. */
 data class Entry(val trackId: Long, val key: String)
 
-data class Playlist(val id: String, val name: String, val entries: List<Entry>) {
+/** A playlist is either a list of entries, or (when [query] is set) a saved search. */
+data class Playlist(val id: String, val name: String, val entries: List<Entry>, val query: String? = null) {
     val isFavourites get() = id == PlaylistStore.FAV
+    val isSearch get() = query != null
 }
 
 class PlaylistStore(context: Context) {
@@ -39,6 +41,13 @@ class PlaylistStore(context: Context) {
         return p
     }
 
+    fun createSearch(name: String, query: String): Playlist {
+        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { query }, emptyList(), query.trim())
+        playlists.add(p)
+        save()
+        return p
+    }
+
     fun rename(id: String, name: String) = update(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
 
     fun delete(id: String) {
@@ -50,6 +59,7 @@ class PlaylistStore(context: Context) {
     /** Adds tracks, skipping ones already in the playlist. Returns how many were added. */
     fun add(id: String, tracks: List<Track>): Int {
         var added = 0
+        if (get(id)?.isSearch == true) return 0
         update(id) { p ->
             val keys = p.entries.map { it.key }.toMutableSet()
             val fresh = tracks.filter { keys.add(it.key) }.map { Entry(it.id, it.key) }
@@ -72,8 +82,14 @@ class PlaylistStore(context: Context) {
     }
 
     /** Turns saved entries back into tracks that exist right now, in playlist order. */
-    fun resolve(p: Playlist, byId: Map<Long, Track>, byKey: Map<String, Track>): List<Track> =
-        p.entries.mapNotNull { e -> byKey[e.key] ?: byId[e.trackId] }
+    fun resolve(p: Playlist, byId: Map<Long, Track>, byKey: Map<String, Track>, all: List<Track>): List<Track> {
+        val q = p.query
+        if (q != null) {
+            val ql = q.lowercase()
+            return all.filter { it.search.contains(ql) }
+        }
+        return p.entries.mapNotNull { e -> byKey[e.key] ?: byId[e.trackId] }
+    }
 
     private fun update(id: String, f: (Playlist) -> Playlist) {
         val i = playlists.indexOfFirst { it.id == id }
@@ -93,7 +109,8 @@ class PlaylistStore(context: Context) {
                     val e = es.getJSONObject(it)
                     Entry(e.optLong("id"), e.optString("key"))
                 }
-                playlists.add(Playlist(o.getString("id"), o.getString("name"), entries))
+                val q = if (o.has("query")) o.getString("query") else null
+                playlists.add(Playlist(o.getString("id"), o.getString("name"), entries, q))
             }
         } catch (e: Exception) {
             // Keep the broken file aside rather than losing it.
@@ -106,7 +123,9 @@ class PlaylistStore(context: Context) {
         playlists.forEach { p ->
             val es = JSONArray()
             p.entries.forEach { es.put(JSONObject().put("id", it.trackId).put("key", it.key)) }
-            arr.put(JSONObject().put("id", p.id).put("name", p.name).put("entries", es))
+            val o = JSONObject().put("id", p.id).put("name", p.name).put("entries", es)
+            if (p.query != null) o.put("query", p.query)
+            arr.put(o)
         }
         val tmp = File(file.parentFile, "playlists.json.tmp")
         tmp.writeText(arr.toString())

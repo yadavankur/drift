@@ -3,6 +3,7 @@ package app.drift
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.os.Build
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
@@ -30,7 +31,9 @@ fun Track.toMediaItem(): MediaItem =
         .setMediaId(id.toString())
         .setUri(uri)
         .setMediaMetadata(
-            MediaMetadata.Builder().setTitle(title).setArtist(subtitle).build()
+            MediaMetadata.Builder().setTitle(title).setArtist(subtitle)
+                .setExtras(Bundle().apply { putString("key", key) })
+                .build()
         )
         .build()
 

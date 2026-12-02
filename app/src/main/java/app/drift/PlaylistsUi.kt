@@ -20,9 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -35,37 +39,111 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+enum class AutoKind { Recent, Top, History }
+
+/** Playlists the app builds by itself; not editable. */
+data class AutoList(val id: String, val name: String, val kind: AutoKind, val tracks: List<Track>, val hint: String)
+
 @Composable
-fun PlaylistArt(p: Playlist, size: Dp) {
-    if (p.isFavourites) {
-        Box(
-            Modifier
-                .size(size)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(Coral, Amber))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Ink, modifier = Modifier.size(size * 0.45f))
-        }
-    } else {
-        TrackArt(p.name, size)
+fun IconTile(icon: ImageVector, colors: List<Color>, size: Dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.linearGradient(colors)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(size * 0.45f))
     }
+}
+
+@Composable
+fun PlaylistArt(p: Playlist, size: Dp) = when {
+    p.isFavourites -> IconTile(Icons.Rounded.Favorite, listOf(Coral, Amber), size)
+    p.isSearch -> IconTile(Icons.Rounded.Search, listOf(Foam, Color(0xFF4A90E2)), size)
+    else -> TrackArt(p.name, size)
+}
+
+@Composable
+fun AutoArt(kind: AutoKind, size: Dp) = when (kind) {
+    AutoKind.Recent -> IconTile(Icons.Rounded.NewReleases, listOf(Foam, Amber), size)
+    AutoKind.Top -> IconTile(Icons.Rounded.TrendingUp, listOf(Color(0xFFB388FF), Coral), size)
+    AutoKind.History -> IconTile(Icons.Rounded.History, listOf(Color(0xFF8A93A8), Foam), size)
+}
+
+@Composable
+private fun ListRow(
+    art: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    onMore: (() -> Unit)?,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        art()
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onMore != null) {
+            IconButton(onClick = onMore) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Options", tint = Mist)
+            }
+        } else {
+            Spacer(Modifier.width(48.dp))
+        }
+    }
+}
+
+private fun count(n: Int) = if (n == 1) "1 track" else "$n tracks"
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        color = Coral,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
+    )
 }
 
 @Composable
 fun PlaylistList(
     playlists: List<Playlist>,
+    autos: List<AutoList>,
     countOf: (Playlist) -> Int,
-    onOpen: (Playlist) -> Unit,
+    onOpen: (String) -> Unit,
     onEdit: (Playlist) -> Unit,
     onNew: () -> Unit,
 ) {
+    val fav = playlists.firstOrNull { it.isFavourites }
+    val mine = playlists.filter { !it.isFavourites }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        item(key = "smart") { SectionLabel("Made for you") }
+        if (fav != null) {
+            item(key = fav.id) {
+                ListRow({ PlaylistArt(fav, 52.dp) }, fav.name, count(countOf(fav)), { onOpen(fav.id) }, null)
+            }
+        }
+        items(autos, key = { it.id }) { a ->
+            ListRow({ AutoArt(a.kind, 52.dp) }, a.name, "${count(a.tracks.size)} · ${a.hint}", { onOpen(a.id) }, null)
+        }
+        item(key = "mine") { SectionLabel("Your playlists") }
         item(key = "new") {
             Row(
                 Modifier
@@ -87,43 +165,27 @@ fun PlaylistList(
                 Text("New playlist", color = Coral, fontWeight = FontWeight.SemiBold)
             }
         }
-        items(playlists, key = { it.id }) { p ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpen(p) }
-                    .padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlaylistArt(p, 52.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(p.name, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val n = countOf(p)
-                    Text(if (n == 1) "1 track" else "$n tracks", color = Mist, style = MaterialTheme.typography.bodySmall)
-                }
-                if (!p.isFavourites) {
-                    IconButton(onClick = { onEdit(p) }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "Playlist options", tint = Mist)
-                    }
-                }
-            }
+        items(mine, key = { it.id }) { p ->
+            val sub = if (p.isSearch) "Search: \"${p.query}\" · ${count(countOf(p))}" else count(countOf(p))
+            ListRow({ PlaylistArt(p, 52.dp) }, p.name, sub, { onOpen(p.id) }, { onEdit(p) })
         }
     }
 }
 
 @Composable
 fun PlaylistDetail(
-    playlist: Playlist,
+    title: String,
+    subtitle: String,
+    art: @Composable () -> Unit,
     tracks: List<Track>,
     currentId: String?,
     isPlaying: Boolean,
     onBack: () -> Unit,
-    onEdit: () -> Unit,
+    onEdit: (() -> Unit)?,
     onPlay: (Int) -> Unit,
-    onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
     onMenu: (Track) -> Unit,
+    emptyText: String,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -135,24 +197,20 @@ fun PlaylistDetail(
             IconButton(onClick = onBack) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TextHi)
             }
-            PlaylistArt(playlist, 56.dp)
+            art()
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    playlist.name,
+                    title,
                     color = TextHi,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    if (tracks.size == 1) "1 track" else "${tracks.size} tracks",
-                    color = Mist,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (!playlist.isFavourites) {
+            if (onEdit != null) {
                 IconButton(onClick = onEdit) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "Playlist options", tint = Mist)
                 }
@@ -163,7 +221,7 @@ fun PlaylistDetail(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Button(
-                onClick = onPlayAll,
+                onClick = { onPlay(0) },
                 enabled = tracks.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink),
             ) {
@@ -178,11 +236,7 @@ fun PlaylistDetail(
             }
         }
         if (tracks.isEmpty()) {
-            Text(
-                "Nothing here yet. Tap ⋮ on any track and choose Add to playlist.",
-                color = Mist,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-            )
+            Text(emptyText, color = Mist, modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
         } else {
             TrackList(tracks, grouped = false, currentId = currentId, isPlaying = isPlaying, onPlay = onPlay, onMenu = onMenu)
         }

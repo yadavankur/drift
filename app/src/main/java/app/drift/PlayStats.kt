@@ -1,0 +1,151 @@
+package app.drift
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Play counts, keyed by the track fingerprint (filename + length), so they
+ * survive rescans and reinstalls. Shared by the playback service and the UI.
+ */
+object PlayStats {
+    private const val MONTH_MS = 30L * 24 * 3600 * 1000
+    private const val HISTORY_MAX = 50
+
+    private var file: File? = null
+    private val total = HashMap<String, Int>()
+    private val recent = HashMap<String, MutableList<Long>>()
+    private val history = ArrayList<String>()
+
+    /** Bumped on every change so the UI refreshes. */
+    val version = mutableIntStateOf(0)
+
+    fun init(context: Context) {
+        if (file != null) return
+        file = File(context.applicationContext.filesDir, "plays.json")
+        load()
+    }
+
+    fun record(key: String) {
+        val now = System.currentTimeMillis()
+        total[key] = (total[key] ?: 0) + 1
+        recent.getOrPut(key) { mutableListOf() }.add(now)
+        prune(now)
+        history.remove(key)
+        history.add(0, key)
+        while (history.size > HISTORY_MAX) history.removeAt(history.size - 1)
+        save()
+        version.intValue++
+    }
+
+    fun totalPlays(key: String): Int = total[key] ?: 0
+
+    /** Keys played 3+ times in the last 30 days, most played first. */
+    fun mostPlayedMonth(): List<Pair<String, Int>> {
+        prune(System.currentTimeMillis())
+        return recent.map { it.key to it.value.size }
+            .filter { it.second >= 3 }
+            .sortedByDescending { it.second }
+    }
+
+    fun history(): List<String> = history.toList()
+
+    private fun prune(now: Long) {
+        val it = recent.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            e.value.removeAll { t -> now - t > MONTH_MS }
+            if (e.value.isEmpty()) it.remove()
+        }
+    }
+
+    private fun load() {
+        val f = file ?: return
+        if (!f.exists()) return
+        try {
+            val o = JSONObject(f.readText())
+            o.optJSONObject("total")?.let { t -> t.keys().forEach { k -> total[k] = t.getInt(k) } }
+            o.optJSONObject("recent")?.let { r ->
+                r.keys().forEach { k ->
+                    val a = r.getJSONArray(k)
+                    recent[k] = (0 until a.length()).map { a.getLong(it) }.toMutableList()
+                }
+            }
+            o.optJSONArray("history")?.let { h -> (0 until h.length()).forEach { history.add(h.getString(it)) } }
+        } catch (e: Exception) {
+            f.copyTo(File(f.parentFile, "plays.broken.json"), overwrite = true)
+        }
+    }
+
+    private fun save() {
+        val f = file ?: return
+        val t = JSONObject()
+        total.forEach { (k, v) -> t.put(k, v) }
+        val r = JSONObject()
+        recent.forEach { (k, v) -> r.put(k, JSONArray(v)) }
+        val o = JSONObject().put("total", t).put("recent", r).put("history", JSONArray(history))
+        val tmp = File(f.parentFile, "plays.json.tmp")
+        tmp.writeText(o.toString())
+        tmp.renameTo(f)
+    }
+}
+
+/** Counts a play once a track has had 20 seconds of real playing time. */
+class PlayTracker(private val player: Player) : Player.Listener {
+    private val handler = Handler(Looper.getMainLooper())
+    private var key: String? = null
+    private var accMs = 0L
+    private var since = 0L
+    private var counted = false
+
+    private val tick = object : Runnable {
+        override fun run() {
+            check()
+            if (player.isPlaying && !counted) handler.postDelayed(this, 2000)
+        }
+    }
+
+    private fun keyOf(item: MediaItem?): String? =
+        item?.mediaMetadata?.extras?.getString("key") ?: item?.mediaId
+
+    private fun playedMs(): Long =
+        accMs + if (since > 0) SystemClock.elapsedRealtime() - since else 0
+
+    private fun check() {
+        val k = key ?: return
+        if (!counted && playedMs() >= 20_000) {
+            counted = true
+            PlayStats.record(k)
+        }
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        handler.removeCallbacks(tick)
+        if (isPlaying) {
+            if (key == null) key = keyOf(player.currentMediaItem)
+            since = SystemClock.elapsedRealtime()
+            handler.postDelayed(tick, 2000)
+        } else {
+            if (since > 0) accMs += SystemClock.elapsedRealtime() - since
+            since = 0
+            check()
+        }
+    }
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        check()
+        key = keyOf(mediaItem)
+        accMs = 0
+        counted = false
+        since = if (player.isPlaying) SystemClock.elapsedRealtime() else 0
+        handler.removeCallbacks(tick)
+        if (player.isPlaying) handler.postDelayed(tick, 2000)
+    }
+}

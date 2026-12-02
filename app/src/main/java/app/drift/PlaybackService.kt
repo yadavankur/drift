@@ -3,6 +3,8 @@ package app.drift
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -36,7 +38,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this)
+        PlayStats.init(this)
+        val exo = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -45,7 +48,11 @@ class PlaybackService : MediaSessionService() {
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // Back within the first 5 s goes to the previous track, later it restarts.
+            .setMaxSeekToPreviousPositionMs(4_999)
             .build()
+        exo.addListener(PlayTracker(exo))
+        val player = LoopAwarePlayer(exo)
 
         val callback = object : MediaSession.Callback {
             override fun onConnect(
@@ -93,5 +100,32 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+}
+
+/** Skipping (next, or back to the previous track) leaves repeat-one and goes to repeat-all. */
+class LoopAwarePlayer(player: Player) : ForwardingPlayer(player) {
+    private fun exitLoopOne() {
+        if (repeatMode == Player.REPEAT_MODE_ONE) repeatMode = Player.REPEAT_MODE_ALL
+    }
+
+    override fun seekToNext() {
+        exitLoopOne()
+        super.seekToNext()
+    }
+
+    override fun seekToNextMediaItem() {
+        exitLoopOne()
+        super.seekToNextMediaItem()
+    }
+
+    override fun seekToPrevious() {
+        if (hasPreviousMediaItem() && currentPosition <= maxSeekToPreviousPosition) exitLoopOne()
+        super.seekToPrevious()
+    }
+
+    override fun seekToPreviousMediaItem() {
+        exitLoopOne()
+        super.seekToPreviousMediaItem()
     }
 }
