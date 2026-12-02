@@ -1,26 +1,45 @@
 package app.drift
 
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import java.io.File
 
-/** Draws each track's colour tile as a PNG so Android Auto and the lock screen can show it. */
+/**
+ * Cover art for the app, lock screen and Android Auto:
+ *  t/<trackId>/<title>  – the song's embedded art, else its colour tile
+ *  l/<listId>/<title>   – two covers side by side from the list's songs, else a colour tile
+ */
 class ArtProvider : ContentProvider() {
     companion object {
         private const val AUTHORITY = "app.drift.art"
-        private const val SIZE = 320
+        private const val TILE = 320
+        private const val ART = 512
 
         fun uriFor(title: String): Uri =
-            Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("t").appendPath(title).build()
+            Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("x").appendPath(title).build()
+
+        fun uriForTrack(t: Track): Uri =
+            Uri.Builder().scheme("content").authority(AUTHORITY)
+                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).build()
+
+        fun uriForList(listId: String, title: String): Uri =
+            Uri.Builder().scheme("content").authority(AUTHORITY)
+                .appendPath("l").appendPath(listId).appendPath(title).build()
     }
 
     override fun onCreate() = true
@@ -28,35 +47,120 @@ class ArtProvider : ContentProvider() {
     override fun getType(uri: Uri) = "image/png"
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        val title = uri.lastPathSegment ?: "♪"
-        val dir = File(context!!.cacheDir, "art").apply { mkdirs() }
-        val file = File(dir, "v1_" + Integer.toHexString(title.hashCode()) + ".png")
-        if (!file.exists()) render(title, file)
+        val ctx = context!!
+        val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
+        val seg = uri.pathSegments
+        val file = when (seg.firstOrNull()) {
+            "t" -> trackArt(ctx, dir, seg.getOrNull(1)?.toLongOrNull(), seg.getOrNull(2) ?: "♪")
+            "l" -> listArt(ctx, dir, seg.getOrNull(1) ?: "", seg.getOrNull(2) ?: "♪")
+            else -> tile(dir, seg.getOrNull(1) ?: "♪")
+        }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
-    private fun render(title: String, file: File) {
-        val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+    // ---------- songs ----------
+
+    /** The cached embedded cover for a song, or null if it has none. */
+    private fun embeddedFile(ctx: Context, dir: File, id: Long): File? {
+        val f = File(dir, "e_$id.png")
+        if (f.exists()) return f
+        val none = File(dir, "e_$id.none")
+        if (none.exists()) return null
+        val bmp = extract(ctx, id)
+        if (bmp == null) {
+            none.createNewFile()
+            return null
+        }
+        save(square(bmp, ART), f)
+        return f
+    }
+
+    private fun trackArt(ctx: Context, dir: File, id: Long?, title: String): File =
+        id?.let { embeddedFile(ctx, dir, it) } ?: tile(dir, title)
+
+    private fun extract(ctx: Context, id: Long): Bitmap? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(ctx, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id))
+            val bytes = r.embeddedPicture ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= ART && bounds.outHeight / (sample * 2) >= ART) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (e: Exception) {
+            null
+        } finally {
+            try { r.release() } catch (e: Exception) { }
+        }
+    }
+
+    // ---------- lists & folders ----------
+
+    private fun listArt(ctx: Context, dir: File, listId: String, title: String): File {
+        val tracks = try { CarLibrary(ctx).tracksForArt(listId) } catch (e: Exception) { emptyList() }
+        val sample = tracks.take(12)
+        val sig = Integer.toHexString((listId + sample.joinToString { it.id.toString() }).hashCode())
+        val out = File(dir, "l_$sig.png")
+        if (out.exists()) return out
+        val covers = sample.mapNotNull { embeddedFile(ctx, dir, it.id) }.take(2)
+        return when (covers.size) {
+            0 -> tile(dir, title)
+            1 -> covers[0]
+            else -> {
+                val a = BitmapFactory.decodeFile(covers[0].path)
+                val b = BitmapFactory.decodeFile(covers[1].path)
+                if (a == null || b == null) return covers[0]
+                val bmp = Bitmap.createBitmap(ART, ART, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val half = ART / 2
+                val q = ART / 4
+                // Middle strip of each cover, side by side.
+                c.drawBitmap(a, Rect(q, 0, q + half, ART), Rect(0, 0, half, ART), null)
+                c.drawBitmap(b, Rect(q, 0, q + half, ART), Rect(half, 0, ART, ART), null)
+                c.drawRect(half - 2f, 0f, half + 2f, ART.toFloat(), Paint().apply { color = 0xFF0B0D12.toInt() })
+                save(bmp, out)
+                out
+            }
+        }
+    }
+
+    // ---------- helpers ----------
+
+    private fun square(src: Bitmap, size: Int): Bitmap {
+        val s = minOf(src.width, src.height)
+        val cropped = Bitmap.createBitmap(src, (src.width - s) / 2, (src.height - s) / 2, s, s)
+        return Bitmap.createScaledBitmap(cropped, size, size, true)
+    }
+
+    private fun save(bmp: Bitmap, file: File) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        tmp.renameTo(file)
+    }
+
+    private fun tile(dir: File, title: String): File {
+        val file = File(dir, "v1_" + Integer.toHexString(title.hashCode()) + ".png")
+        if (file.exists()) return file
+        val bmp = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val h = hueFor(title)
         val c1 = android.graphics.Color.HSVToColor(floatArrayOf(h, 0.55f, 0.92f))
         val c2 = android.graphics.Color.HSVToColor(floatArrayOf((h + 55f) % 360f, 0.75f, 0.45f))
         val bg = Paint().apply {
-            shader = LinearGradient(0f, 0f, SIZE.toFloat(), SIZE.toFloat(), c1, c2, Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, TILE.toFloat(), TILE.toFloat(), c1, c2, Shader.TileMode.CLAMP)
         }
-        canvas.drawRect(0f, 0f, SIZE.toFloat(), SIZE.toFloat(), bg)
+        canvas.drawRect(0f, 0f, TILE.toFloat(), TILE.toFloat(), bg)
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.argb(235, 255, 255, 255)
-            textSize = SIZE * 0.32f
+            textSize = TILE * 0.32f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val y = SIZE / 2f - (text.ascent() + text.descent()) / 2f
-        canvas.drawText(initials(title), SIZE / 2f, y, text)
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        tmp.renameTo(file)
-        bmp.recycle()
+        val y = TILE / 2f - (text.ascent() + text.descent()) / 2f
+        canvas.drawText(initials(title), TILE / 2f, y, text)
+        save(bmp, file)
+        return file
     }
 
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null

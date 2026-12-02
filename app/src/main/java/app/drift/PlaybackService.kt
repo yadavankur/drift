@@ -8,6 +8,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -276,10 +277,80 @@ class PlaybackService : MediaLibraryService() {
     }
 }
 
-/** Skipping (next, or back to the previous track) leaves repeat-one and goes to repeat-all. */
-class LoopAwarePlayer(player: Player) : ForwardingPlayer(player) {
+/**
+ * Wraps the player to:
+ *  - leave repeat-one when you skip (next, or back to the previous track);
+ *  - shuffle by actually reordering the queue (current song first), so the queue
+ *    on the phone and in Android Auto shows the real play order. Turning shuffle
+ *    off restores the original order. The current song keeps playing throughout.
+ */
+class LoopAwarePlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
+    private var original: List<MediaItem>? = null
+
+    init {
+        // Keep the player's internal shuffle order identical to the queue order.
+        exo.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(exo.mediaItemCount))
+    }
+
     private fun exitLoopOne() {
         if (repeatMode == Player.REPEAT_MODE_ONE) repeatMode = Player.REPEAT_MODE_ALL
+    }
+
+    private fun items(): List<MediaItem> = (0 until mediaItemCount).map { getMediaItemAt(it) }
+
+    /** Keep only the current song, then put [before] ahead of it and [after] behind it. */
+    private fun rebuildAround(before: List<MediaItem>, after: List<MediaItem>) {
+        val k = currentMediaItemIndex
+        val n = mediaItemCount
+        if (k < 0) return
+        if (k + 1 < n) removeMediaItems(k + 1, n)
+        if (k > 0) removeMediaItems(0, k)
+        if (after.isNotEmpty()) addMediaItems(1, after)
+        if (before.isNotEmpty()) addMediaItems(0, before)
+    }
+
+    override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
+        if (shuffleModeEnabled == this.shuffleModeEnabled) return
+        val now = items()
+        val k = currentMediaItemIndex
+        if (now.size > 1 && k >= 0) {
+            if (shuffleModeEnabled) {
+                original = now
+                rebuildAround(emptyList(), now.filterIndexed { i, _ -> i != k }.shuffled())
+            } else {
+                val orig = original
+                if (orig != null) {
+                    val present = now.map { it.mediaId }.toSet()
+                    val known = orig.map { it.mediaId }.toSet()
+                    val restored = orig.filter { it.mediaId in present } + now.filter { it.mediaId !in known }
+                    val p = restored.indexOfFirst { it.mediaId == now[k].mediaId }
+                    if (p >= 0) rebuildAround(restored.subList(0, p), restored.subList(p + 1, restored.size))
+                }
+            }
+        }
+        if (!shuffleModeEnabled) original = null
+        super.setShuffleModeEnabled(shuffleModeEnabled)
+    }
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+        if (shuffleModeEnabled && mediaItems.size > 1) {
+            val s = if (startIndex in mediaItems.indices) startIndex else mediaItems.indices.random()
+            original = mediaItems.toList()
+            val order = listOf(mediaItems[s]) + mediaItems.filterIndexed { i, _ -> i != s }.shuffled()
+            super.setMediaItems(order, 0, startPositionMs)
+        } else {
+            original = null
+            super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        }
+    }
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
+        if (shuffleModeEnabled && mediaItems.size > 1) {
+            setMediaItems(mediaItems, mediaItems.indices.random(), C.TIME_UNSET)
+        } else {
+            original = null
+            super.setMediaItems(mediaItems, resetPosition)
+        }
     }
 
     override fun seekToNext() {

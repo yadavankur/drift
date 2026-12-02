@@ -73,7 +73,7 @@ fun TrackMenu(
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TrackArt(track.title, 44.dp, corner = 10.dp)
+                TrackArt(track.title, 44.dp, corner = 10.dp, art = track.art)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(track.title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -351,7 +351,7 @@ fun QueueSheet(
                         .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TrackArt(title, 40.dp, corner = 10.dp)
+                    TrackArt(title, 40.dp, corner = 10.dp, art = e.track?.art)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(

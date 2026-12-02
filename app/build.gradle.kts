@@ -12,8 +12,8 @@ android {
         applicationId = "app.drift"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
     }
 
     // A fixed key so every build installs as an update over the last one.
@@ -61,4 +61,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("com.google.guava:guava:33.3.0-android")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 }

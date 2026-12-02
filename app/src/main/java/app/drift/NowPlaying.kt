@@ -157,6 +157,7 @@ fun NowPlaying(
                 track.title,
                 290.dp,
                 corner = 32.dp,
+                art = track.art,
                 modifier = Modifier
                     .graphicsLayer {
                         val s = if (isPlaying) breathe else 1f

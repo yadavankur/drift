@@ -758,7 +758,7 @@ private fun TrackRow(t: Track, current: Boolean, isPlaying: Boolean, onClick: ()
             .padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackArt(t.title, 48.dp)
+        TrackArt(t.title, 48.dp, art = t.art)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -800,7 +800,7 @@ private fun ResumeBanner(track: Track, onPlay: () -> Unit, onDismiss: () -> Unit
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackArt(track.title, 40.dp, corner = 10.dp)
+        TrackArt(track.title, 40.dp, corner = 10.dp, art = track.art)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Pick up where you left off", color = Mist, style = MaterialTheme.typography.labelMedium)
@@ -834,7 +834,7 @@ private fun MiniPlayer(
                 .padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TrackArt(track.title, 44.dp, corner = 10.dp)
+            TrackArt(track.title, 44.dp, corner = 10.dp, art = track.art)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

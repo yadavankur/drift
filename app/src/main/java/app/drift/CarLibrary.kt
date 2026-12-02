@@ -47,7 +47,7 @@ class CarLibrary(private val context: Context) {
         else -> {
             val list = tracksFor(parentId)
             if (list.isEmpty()) emptyList()
-            else listOf(shuffleItem(parentId, "Shuffle")) + list.take(500).map { trackItem(parentId, it) }
+            else listOf(shuffleItem(parentId, "Shuffle all")) + list.take(500).map { trackItem(parentId, it) }
         }
     }
 
@@ -75,6 +75,10 @@ class CarLibrary(private val context: Context) {
             else -> emptyList()
         }
     }
+
+    /** Songs whose covers represent a list (folders include their subfolders). */
+    fun tracksForArt(id: String): List<Track> =
+        if (id.startsWith("folder:")) deepFolder(id.removePrefix("folder:")) else tracksFor(id)
 
     /** Everything under a folder, subfolders included (for "Shuffle this folder"). */
     private fun deepFolder(path: String): List<Track> =
@@ -107,10 +111,10 @@ class CarLibrary(private val context: Context) {
             val list = tracksFor(parent).ifEmpty { listOfNotNull(Catalog.byId(context)[tid]) }
             val i = list.indexOfFirst { it.id == tid }
             if (i < 0) return null
-            return Plan(list, i, shuffle = null)
+            return Plan(list, i, shuffle = false)
         }
         val list = tracksFor(id)
-        return if (list.isEmpty()) null else Plan(list, 0, shuffle = null)
+        return if (list.isEmpty()) null else Plan(list, 0, shuffle = false)
     }
 
     fun item(id: String): MediaItem? {
@@ -140,7 +144,8 @@ class CarLibrary(private val context: Context) {
 
     private fun listNode(id: String, title: String): MediaItem {
         val n = tracksFor(id).size
-        return node(id, title, if (n == 1) "1 track" else "$n tracks", playable = true,
+        // Browsable only: opening a list never interrupts what's playing.
+        return node(id, title, if (n == 1) "1 track" else "$n tracks", playable = false,
             type = MediaMetadata.MEDIA_TYPE_PLAYLIST)
     }
 
@@ -153,7 +158,7 @@ class CarLibrary(private val context: Context) {
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
-                    .setArtworkUri(ArtProvider.uriFor("Shuffle"))
+                    .setArtworkUri(ArtProvider.uriForList(listId, "Shuffle"))
                     .build()
             )
             .build()
@@ -168,7 +173,7 @@ class CarLibrary(private val context: Context) {
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-                    .setArtworkUri(ArtProvider.uriFor(t.title))
+                    .setArtworkUri(ArtProvider.uriForTrack(t))
                     .build()
             )
             .build()
@@ -183,7 +188,7 @@ class CarLibrary(private val context: Context) {
                     .setIsBrowsable(true)
                     .setIsPlayable(playable)
                     .setMediaType(type)
-                    .setArtworkUri(ArtProvider.uriFor(title))
+                    .setArtworkUri(if (id.startsWith("tab:") || id == "root") ArtProvider.uriFor(title) else ArtProvider.uriForList(id, title))
                     .build()
             )
             .build()

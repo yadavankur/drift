@@ -26,6 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.ui.layout.ContentScale
+import android.net.Uri
+import coil.compose.AsyncImage
 
 fun hueFor(key: String): Float = (((key.hashCode() % 360) + 360) % 360).toFloat()
 
@@ -38,7 +42,7 @@ fun initials(t: String): String =
 
 /** Generated cover: a gradient unique to each title, with its initials. */
 @Composable
-fun TrackArt(title: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = 12.dp) {
+fun TrackArt(title: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = 12.dp, art: Uri? = null) {
     val h = hueFor(title)
     val c1 = Color.hsv(h, 0.55f, 0.92f)
     val c2 = Color.hsv((h + 55f) % 360f, 0.75f, 0.45f)
@@ -55,6 +59,14 @@ fun TrackArt(title: String, size: Dp, modifier: Modifier = Modifier, corner: Dp 
             fontWeight = FontWeight.Black,
             fontSize = (size.value * 0.32f).sp,
         )
+        if (art != null) {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
     }
 }
 

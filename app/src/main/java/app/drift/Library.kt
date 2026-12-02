@@ -26,13 +26,15 @@ data class Track(
     val key: String,
 )
 
+val Track.art: Uri get() = ArtProvider.uriForTrack(this)
+
 fun Track.toMediaItem(): MediaItem =
     MediaItem.Builder()
         .setMediaId(id.toString())
         .setUri(uri)
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(title).setArtist(subtitle)
-                .setArtworkUri(ArtProvider.uriFor(title))
+                .setArtworkUri(ArtProvider.uriForTrack(this))
                 .setExtras(Bundle().apply { putString("key", key) })
                 .build()
         )
