@@ -169,7 +169,7 @@ class CarLibrary(private val context: Context) {
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(t.title)
-                    .setArtist(t.subtitle)
+                    .setArtist(t.carSubtitle())
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)

@@ -1,5 +1,7 @@
 package app.drift
 
+import android.widget.Toast
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -7,8 +9,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -44,25 +50,56 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** "/Nintendo//OST/" with any emoji drawn larger. */
+private fun playlistText(label: String): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    while (i < label.length) {
+        val cp = label.codePointAt(i)
+        val n = Character.charCount(cp)
+        val s = label.substring(i, i + n)
+        if (isEmoji(cp)) withStyle(SpanStyle(fontSize = 22.sp)) { append(s) } else append(s)
+        i += n
+    }
+}
 
 @Composable
 fun NowPlaying(
@@ -84,7 +121,14 @@ fun NowPlaying(
     onAddToPlaylist: () -> Unit,
     upNext: Track?,
     onQueue: () -> Unit,
+    onPrevTrack: () -> Unit = onPrev,
+    playlistLabel: String? = null,
+    animations: Boolean = true,
+    sparkle: Boolean = false,
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val h = hueFor(track.title)
     val glowA = Color.hsv(h, 0.6f, 0.8f)
     val glowB = Color.hsv((h + 60f) % 360f, 0.7f, 0.6f)
@@ -97,13 +141,51 @@ fun NowPlaying(
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
         label = "drift",
     )
+    val orbit by tr.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing)),
+        label = "orbit",
+    )
     val breathe by tr.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.03f,
+        initialValue = 0.98f,
+        targetValue = 1.02f,
         animationSpec = infiniteRepeatable(tween(4000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breathe",
     )
 
+    // The glow follows the music's loudness: quick to rise, slow to fall.
+    var pulse by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isPlaying, animations) {
+        if (!(isPlaying && animations)) {
+            pulse = 0f
+            return@LaunchedEffect
+        }
+        var env = 0f
+        while (true) {
+            withFrameNanos { }
+            val target = (Loudness.level * 3.2f).coerceIn(0f, 1f)
+            env += (target - env) * (if (target > env) 0.45f else 0.07f)
+            pulse = env
+        }
+    }
+
+    // Little heart burst: always when you ♥ a song, sometimes when a favourite starts.
+    val pop = remember { Animatable(1f) }
+    var popSeed by remember { mutableIntStateOf(0) }
+    fun burst() {
+        if (!animations) return
+        popSeed++
+        scope.launch {
+            pop.snapTo(0f)
+            pop.animateTo(1f, tween(1100, easing = LinearEasing))
+        }
+    }
+    LaunchedEffect(track.id) {
+        if (isFavourite && Random.nextInt(3) == 0) burst()
+    }
+
+    var swipe by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -113,20 +195,24 @@ fun NowPlaying(
             .fillMaxSize()
             .background(Ink)
             .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(glowA.copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(size.width * (0.15f + 0.7f * t), size.height * 0.28f),
-                        radius = size.width * 0.95f,
+                val p = pulse
+                // Breathes outward, a little more sideways than up and down.
+                scale(1f + 0.28f * p, 1f + 0.14f * p, pivot = Offset(size.width / 2, size.height * 0.4f)) {
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(glowA.copy(alpha = 0.55f + 0.3f * p), Color.Transparent),
+                            center = Offset(size.width * (0.15f + 0.7f * t), size.height * 0.28f),
+                            radius = size.width * 0.95f,
+                        )
                     )
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(glowB.copy(alpha = 0.40f), Color.Transparent),
-                        center = Offset(size.width * (0.85f - 0.7f * t), size.height * 0.75f),
-                        radius = size.width,
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(glowB.copy(alpha = 0.40f + 0.25f * p), Color.Transparent),
+                            center = Offset(size.width * (0.85f - 0.7f * t), size.height * 0.75f),
+                            radius = size.width,
+                        )
                     )
-                )
+                }
             }
             // Swallow taps so they don't reach the list underneath.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
@@ -143,9 +229,20 @@ fun NowPlaying(
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = TextHi, modifier = Modifier.size(32.dp))
                 }
-                Spacer(Modifier.weight(1f))
-                Text("NOW DRIFTING", color = Mist, style = MaterialTheme.typography.labelMedium, letterSpacing = 3.sp)
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (playlistLabel != null) {
+                        Text(
+                            playlistText(playlistLabel),
+                            color = Foam,
+                            style = MaterialTheme.typography.labelLarge,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Text("NOW DRIFTING", color = Mist, style = MaterialTheme.typography.labelMedium, letterSpacing = 3.sp)
+                    }
+                }
                 IconButton(onClick = onAddToPlaylist) {
                     Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = TextHi)
                 }
@@ -153,19 +250,59 @@ fun NowPlaying(
 
             Spacer(Modifier.weight(1f))
 
-            TrackArt(
-                track.title,
-                290.dp,
-                corner = 32.dp,
-                art = track.art,
-                modifier = Modifier
-                    .graphicsLayer {
-                        val s = if (isPlaying) breathe else 1f
-                        scaleX = s
-                        scaleY = s
+            // Cover: swipe left for next, right for the previous song.
+            Box(
+                Modifier
+                    .size(330.dp)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                when {
+                                    swipe < -110f -> onNext()
+                                    swipe > 110f -> onPrevTrack()
+                                }
+                                swipe = 0f
+                            },
+                            onDragCancel = { swipe = 0f },
+                        ) { change, dx ->
+                            change.consume()
+                            swipe += dx
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (sparkle && animations) {
+                    // A few slow white dots orbiting your best-scored songs.
+                    Canvas(Modifier.size(330.dp)) {
+                        val c = Offset(size.width / 2, size.height / 2)
+                        for (i in 0 until 7) {
+                            val a = orbit * (if (i % 2 == 0) 1f else -0.7f) + i * 0.9f
+                            val r = size.minDimension * (0.47f + 0.025f * sin(orbit * 3 + i))
+                            val alpha = 0.35f + 0.35f * ((sin(orbit * 2 + i * 1.7f) + 1f) / 2f)
+                            drawCircle(
+                                Color.White.copy(alpha = alpha),
+                                radius = (2.5f + (i % 3)) * density,
+                                center = Offset(c.x + r * cos(a), c.y + r * sin(a)),
+                            )
+                        }
                     }
-                    .shadow(40.dp, RoundedCornerShape(32.dp), ambientColor = glowA, spotColor = glowA),
-            )
+                }
+                TrackArt(
+                    track.title,
+                    290.dp,
+                    corner = 32.dp,
+                    art = track.art,
+                    modifier = Modifier
+                        .offset { IntOffset((swipe * 0.6f).roundToInt(), 0) }
+                        .graphicsLayer {
+                            val s = if (isPlaying && animations) breathe else 1f
+                            scaleX = s
+                            scaleY = s
+                            rotationZ = swipe * 0.02f
+                        }
+                        .shadow(40.dp, RoundedCornerShape(32.dp), ambientColor = glowA, spotColor = glowA),
+                )
+            }
 
             Spacer(Modifier.weight(1f))
 
@@ -178,17 +315,45 @@ fun NowPlaying(
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        // Long-press the title to copy it.
+                        modifier = Modifier.pointerInput(track.id) {
+                            detectTapGestures(onLongPress = {
+                                clipboard.setText(AnnotatedString(track.title))
+                                Toast.makeText(context, "Copied: ${track.title}", Toast.LENGTH_SHORT).show()
+                            })
+                        },
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(track.subtitle, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = onFavourite) {
-                    Icon(
-                        if (isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favourite",
-                        tint = if (isFavourite) Coral else TextHi,
-                        modifier = Modifier.size(28.dp),
-                    )
+                Box(contentAlignment = Alignment.Center) {
+                    IconButton(onClick = {
+                        if (!isFavourite) burst()
+                        onFavourite()
+                    }) {
+                        Icon(
+                            if (isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Favourite",
+                            tint = if (isFavourite) Coral else TextHi,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    if (pop.value < 1f) {
+                        val rnd = remember(popSeed) { Random(popSeed) }
+                        val drifts = remember(popSeed) { List(5) { rnd.nextFloat() * 2f - 1f } }
+                        drifts.forEachIndexed { i, dx ->
+                            val p = (pop.value * 1.15f - i * 0.04f).coerceIn(0f, 1f)
+                            Icon(
+                                Icons.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = Coral,
+                                modifier = Modifier
+                                    .offset { IntOffset((dx * 26 * density * p).roundToInt(), (-60 * density * p).roundToInt()) }
+                                    .size((10 + i * 2).dp)
+                                    .alpha((1f - p).coerceIn(0f, 1f)),
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))

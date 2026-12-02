@@ -29,6 +29,10 @@ object Names {
         t = t.replace(Regex("\\s+"), " ")
         t = t.replace(dots, " · ")
         t = t.trim { it == ' ' || it == '-' || it == '·' || it == ':' || it == '|' }
-        return t.ifBlank { raw }
+        t = t.ifBlank { raw }
+        // Capitalise the first English letter (display only; files aren't renamed).
+        val i = t.indexOfFirst { it.isLetter() }
+        if (i >= 0 && t[i] in 'a'..'z') t = t.substring(0, i) + t[i].uppercaseChar() + t.substring(i + 1)
+        return t
     }
 }

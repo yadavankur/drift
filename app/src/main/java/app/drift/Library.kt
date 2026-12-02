@@ -29,6 +29,12 @@ data class Track(
 /** The fingerprint a queue item carries (falls back to its id). */
 fun MediaItem.driftKey(): String = mediaMetadata.extras?.getString("key") ?: mediaId
 
+/** "Music · /Nintendo//OST/" for the car and lock screen. */
+fun Track.carSubtitle(): String {
+    val label = PlaylistStore.peek()?.playlistNamesFor(key)?.let { playlistLabel(it) }
+    return if (label != null) "$subtitle  ·  $label" else subtitle
+}
+
 val Track.art: Uri get() = ArtProvider.uriForTrack(this)
 
 fun Track.toMediaItem(): MediaItem =
@@ -36,7 +42,7 @@ fun Track.toMediaItem(): MediaItem =
         .setMediaId(id.toString())
         .setUri(uri)
         .setMediaMetadata(
-            MediaMetadata.Builder().setTitle(title).setArtist(subtitle)
+            MediaMetadata.Builder().setTitle(title).setArtist(carSubtitle())
                 .setArtworkUri(ArtProvider.uriForTrack(this))
                 .setExtras(Bundle().apply { putString("key", key) })
                 .build()

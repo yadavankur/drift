@@ -22,6 +22,9 @@ class PlaylistStore private constructor(context: Context) {
 
         @Volatile private var instance: PlaylistStore? = null
 
+        /** The store if it's already loaded (no context needed). */
+        fun peek(): PlaylistStore? = instance
+
         /** One shared store for the app screen and the car, so changes show up in both. */
         fun get(context: Context): PlaylistStore =
             instance ?: synchronized(this) {
@@ -88,6 +91,12 @@ class PlaylistStore private constructor(context: Context) {
     /** Songs in any of your own playlists (not Favourites, not saved searches). */
     fun playlistKeys(): Set<String> =
         playlists.filter { !it.isFavourites && !it.isSearch }.flatMap { p -> p.entries.map { it.key } }.toSet()
+
+    /** Your own playlists this song is in (smallest first), e.g. for "/Nintendo//OST/". */
+    fun playlistNamesFor(key: String): List<String> =
+        playlists.filter { p -> !p.isFavourites && !p.isSearch && p.entries.any { it.key == key } }
+            .sortedBy { it.entries.size }
+            .map { it.name }
 
     fun isFavourite(track: Track): Boolean =
         get(FAV)?.entries?.any { it.key == track.key || it.trackId == track.id } == true

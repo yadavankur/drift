@@ -36,6 +36,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Checkbox
@@ -127,6 +135,9 @@ fun DriftApp(controller: MediaController?) {
     remember { Scores.init(context); true }
     val scoreVersion = Scores.version.intValue
     var plainShuffle by remember { mutableStateOf(prefs.getBoolean("plain_shuffle", false)) }
+    var animations by remember { mutableStateOf(prefs.getBoolean("animations", true)) }
+    var logoIcon by remember { mutableStateOf(prefs.getBoolean("logo_icon", false)) }
+    var rewind by remember { mutableStateOf<RewindCard?>(null) }
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     var granted by remember { mutableStateOf(hasAudioPermission(context)) }
@@ -264,6 +275,11 @@ fun DriftApp(controller: MediaController?) {
         else -> null
     }
 
+    val sparkleAt = remember(tracks, scoreVersion, favKeys, listKeys) {
+        val earned = tracks.map { Scores.earned(it.key, it.key in favKeys, it.key in listKeys) }.sortedDescending()
+        if (earned.isEmpty()) Double.MAX_VALUE else maxOf(1.0001, earned[(earned.size / 20).coerceAtMost(earned.size - 1)])
+    }
+
     fun trackForKey(k: String): Track? = byKey[k] ?: k.toLongOrNull()?.let { byLongId[it] }
 
     val autos = remember(tracks, byKey, statsVersion, scoreVersion) {
@@ -335,7 +351,8 @@ fun DriftApp(controller: MediaController?) {
         }
     }
 
-    val lastId = remember { prefs.getString("last_id", null) }
+    // Reread on every reconnect: the player saves this the moment a song changes or pauses.
+    val lastId = remember(controller) { prefs.getString("last_id", null) }
     val resumeTrack = lastId?.let { byId[it] }
     val current = currentId?.let { byId[it] }
     val showResume = !resumeDismissed && current == null && resumeTrack != null && controller != null
@@ -350,6 +367,21 @@ fun DriftApp(controller: MediaController?) {
                 folderLabel = baseFolder?.trimEnd('/')?.substringAfterLast('/') ?: "All folders",
                 onFolders = { showFolders = true },
                 plainShuffle = plainShuffle,
+                animations = animations,
+                onToggleAnimations = {
+                    animations = !animations
+                    prefs.edit().putBoolean("animations", animations).apply()
+                },
+                logoIcon = logoIcon,
+                onLogoDoubleTap = {
+                    logoIcon = true
+                    prefs.edit().putBoolean("logo_icon", true).apply()
+                },
+                onIconLongPress = {
+                    logoIcon = false
+                    prefs.edit().putBoolean("logo_icon", false).apply()
+                },
+                onIconDoubleTap = { rewind = Rewind.pick(allTracks, store, rewind) },
                 onTogglePlain = {
                     plainShuffle = !plainShuffle
                     prefs.edit().putBoolean("plain_shuffle", plainShuffle).apply()
@@ -489,6 +521,7 @@ fun DriftApp(controller: MediaController?) {
                     onOpen = { showNow = true },
                     onToggle = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
                     onNext = { controller?.seekToNext() },
+                    onPrevTrack = { controller?.seekToPreviousMediaItem() },
                 )
             }
             Spacer(Modifier.navigationBarsPadding())
@@ -536,6 +569,10 @@ fun DriftApp(controller: MediaController?) {
                     },
                     onFavourite = { store.toggleFavourite(current) },
                     onAddToPlaylist = { pickPlaylistFor = listOf(current) },
+                    onPrevTrack = { controller?.seekToPreviousMediaItem() },
+                    playlistLabel = playlistLabel(store.playlistNamesFor(current.key)),
+                    animations = animations,
+                    sparkle = Scores.earned(current.key, current.key in favKeys, current.key in listKeys) >= sparkleAt,
                     upNext = upNext,
                     onQueue = { showQueue = true },
                 )
@@ -610,6 +647,10 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
+    rewind?.let { card ->
+        RewindDialog(card, onAnother = { rewind = Rewind.pick(allTracks, store, card) }, onDismiss = { rewind = null })
+    }
+
     infoFor?.let { t ->
         val k = t.key
         val fav = k in favKeys
@@ -682,6 +723,12 @@ internal fun Header(
     onFolders: () -> Unit,
     plainShuffle: Boolean,
     onTogglePlain: () -> Unit,
+    animations: Boolean = true,
+    onToggleAnimations: () -> Unit = {},
+    logoIcon: Boolean = false,
+    onLogoDoubleTap: () -> Unit = {},
+    onIconLongPress: () -> Unit = {},
+    onIconDoubleTap: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -691,15 +738,38 @@ internal fun Header(
             .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Text(
-            "drift",
-            style = TextStyle(
-                brush = Brush.linearGradient(listOf(Coral, Amber, Foam)),
-                fontSize = 42.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-1.5).sp,
-            ),
-        )
+        if (logoIcon) {
+            // Double-tap the icon for a Rewind card; long-press to go back to the wordmark.
+            Box(
+                Modifier
+                    .padding(bottom = 2.dp)
+                    .size(50.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Deep)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { onIconDoubleTap() }, onLongPress = { onIconLongPress() })
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = "drift",
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(76.dp),
+                )
+            }
+        } else {
+            Text(
+                "drift",
+                style = TextStyle(
+                    brush = Brush.linearGradient(listOf(Coral, Amber, Foam)),
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-1.5).sp,
+                ),
+                modifier = Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { onLogoDoubleTap() }) },
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             "$count tracks",
@@ -743,6 +813,20 @@ internal fun Header(
                     },
                     onClick = {
                         onTogglePlain()
+                        menu = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Animations", color = TextHi) },
+                    trailingIcon = {
+                        Checkbox(
+                            checked = animations,
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(checkedColor = Coral, checkmarkColor = Ink),
+                        )
+                    },
+                    onClick = {
+                        onToggleAnimations()
                         menu = false
                     },
                 )
@@ -908,13 +992,32 @@ internal fun MiniPlayer(
     onOpen: () -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
+    onPrevTrack: () -> Unit = {},
 ) {
+    var swipe by remember { mutableFloatStateOf(0f) }
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .offset { IntOffset((swipe * 0.5f).roundToInt(), 0) }
             .clip(RoundedCornerShape(18.dp))
             .background(Deep)
+            // Swipe left for next, right for the previous song.
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        when {
+                            swipe < -110f -> onNext()
+                            swipe > 110f -> onPrevTrack()
+                        }
+                        swipe = 0f
+                    },
+                    onDragCancel = { swipe = 0f },
+                ) { change, dx ->
+                    change.consume()
+                    swipe += dx
+                }
+            }
             .clickable(onClick = onOpen)
     ) {
         Row(

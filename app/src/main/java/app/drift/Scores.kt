@@ -73,6 +73,12 @@ object Scores {
     fun earned(k: String, fav: Boolean, inPlaylist: Boolean): Double =
         baseOf(k) + (if (fav) 4.0 else 0.0) + (if (inPlaylist) 1.0 else 0.0)
 
+    fun driftDays() = dayCount + 1
+    fun totalFinishes() = fin.values.sum()
+    fun totalSkips() = skips.values.sum()
+    fun mostFinished(): Pair<String, Int>? = fin.maxByOrNull { it.value }?.toPair()
+    fun mostSkipped(): Pair<String, Int>? = skips.maxByOrNull { it.value }?.toPair()
+
     fun isLucky(k: String) = k in lucky
     fun luckyKeys(): Set<String> = lucky.toSet()
     fun finishes(k: String) = fin[k] ?: 0

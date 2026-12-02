@@ -8,6 +8,12 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
@@ -84,7 +90,14 @@ class PlaybackService : MediaLibraryService() {
         store = PlaylistStore.get(this)
         car = CarLibrary(this)
 
-        val exo = ExoPlayer.Builder(this)
+        // Decode with a tap that measures loudness for the Now Playing glow.
+        val sink = DefaultAudioSink.Builder(this)
+            .setAudioProcessors(arrayOf<AudioProcessor>(TeeAudioProcessor(Loudness)))
+            .build()
+        val renderers = RenderersFactory { handler, _, audioListener, _, _ ->
+            arrayOf(MediaCodecAudioRenderer(this, MediaCodecSelector.DEFAULT, handler, audioListener, sink))
+        }
+        val exo = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -96,8 +109,19 @@ class PlaybackService : MediaLibraryService() {
             // Back within the first 5 s goes to the previous track, later it restarts.
             .setMaxSeekToPreviousPositionMs(4_999)
             .build()
+        val lastPrefs = getSharedPreferences("drift", Context.MODE_PRIVATE)
+        fun saveLast() {
+            val id = exo.currentMediaItem?.mediaId ?: return
+            lastPrefs.edit().putString("last_id", id).putLong("last_pos", exo.currentPosition).apply()
+        }
         exo.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refreshLayout()
+            override fun onIsPlayingChanged(isPlaying: Boolean) = saveLast()
+        })
+        exo.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                saveLast()
+                refreshLayout()
+            }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshLayout()
             override fun onRepeatModeChanged(repeatMode: Int) = refreshLayout()
         })
