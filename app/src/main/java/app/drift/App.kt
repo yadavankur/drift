@@ -676,7 +676,7 @@ fun DriftApp(controller: MediaController?) {
 
 @OptIn(ExperimentalTextApi::class)
 @Composable
-private fun Header(
+internal fun Header(
     count: Int,
     folderLabel: String,
     onFolders: () -> Unit,
@@ -752,7 +752,7 @@ private fun Header(
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, onChange: (String) -> Unit) {
     TextField(
         value = query,
         onValueChange = onChange,
@@ -776,7 +776,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Pill(label: String?, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+internal fun Pill(label: String?, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(50))
@@ -901,7 +901,7 @@ private fun ResumeBanner(track: Track, onPlay: () -> Unit, onDismiss: () -> Unit
 }
 
 @Composable
-private fun MiniPlayer(
+internal fun MiniPlayer(
     track: Track,
     isPlaying: Boolean,
     progress: Float,
@@ -964,7 +964,7 @@ private fun MiniPlayer(
 }
 
 @Composable
-private fun ShuffleFab(modifier: Modifier, onClick: () -> Unit) {
+internal fun ShuffleFab(modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .size(64.dp)

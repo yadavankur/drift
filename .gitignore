@@ -7,3 +7,4 @@ local.properties
 captures/
 *.apk
 !keystore/drift.jks
+app/src/test/snapshots/
