@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 
 fun hueFor(key: String): Float = (((key.hashCode() % 360) + 360) % 360).toFloat()
 
-private fun initials(t: String): String =
+fun initials(t: String): String =
     t.split(' ')
         .filter { it.firstOrNull()?.isLetterOrDigit() == true }
         .take(2)

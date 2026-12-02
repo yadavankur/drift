@@ -113,7 +113,7 @@ private fun hasAudioPermission(context: Context): Boolean {
 fun DriftApp(controller: MediaController?) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("drift", Context.MODE_PRIVATE) }
-    val store = remember { PlaylistStore(context) }
+    val store = remember { PlaylistStore.get(context) }
     remember { PlayStats.init(context); true }
     val statsVersion = PlayStats.version.intValue
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()

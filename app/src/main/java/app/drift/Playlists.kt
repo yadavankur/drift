@@ -16,10 +16,21 @@ data class Playlist(val id: String, val name: String, val entries: List<Entry>, 
     val isSearch get() = query != null
 }
 
-class PlaylistStore(context: Context) {
+class PlaylistStore private constructor(context: Context) {
     companion object {
         const val FAV = "favourites"
+
+        @Volatile private var instance: PlaylistStore? = null
+
+        /** One shared store for the app screen and the car, so changes show up in both. */
+        fun get(context: Context): PlaylistStore =
+            instance ?: synchronized(this) {
+                instance ?: PlaylistStore(context.applicationContext).also { instance = it }
+            }
     }
+
+    /** Called after every change (the playback service uses it to refresh the car's heart button). */
+    var onChange: (() -> Unit)? = null
 
     private val file = File(context.filesDir, "playlists.json")
     val playlists = mutableStateListOf<Playlist>()
@@ -130,5 +141,6 @@ class PlaylistStore(context: Context) {
         val tmp = File(file.parentFile, "playlists.json.tmp")
         tmp.writeText(arr.toString())
         tmp.renameTo(file)
+        onChange?.invoke()
     }
 }

@@ -32,6 +32,7 @@ fun Track.toMediaItem(): MediaItem =
         .setUri(uri)
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(title).setArtist(subtitle)
+                .setArtworkUri(ArtProvider.uriFor(title))
                 .setExtras(Bundle().apply { putString("key", key) })
                 .build()
         )
