@@ -20,6 +20,16 @@
   <a href="#inside-the-code">Inside the code</a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/library.png" width="250" alt="Library: Recent tab grouped by week, with mini player and shuffle button" />
+  &nbsp;
+  <img src="docs/screenshots/nowplaying.png" width="250" alt="Now playing: cover, seek bar, shuffle, repeat and Up next" />
+  &nbsp;
+  <img src="docs/screenshots/playlists.png" width="250" alt="Playlists: Made for you and your own playlists" />
+</p>
+
+<p align="center"><sub>Rendered from the app's real screens with an invented demo library (<code>app/src/test/.../Screens.kt</code>). Re-render with the <b>Screenshots</b> workflow.</sub></p>
+
 ---
 
 ## What it does
