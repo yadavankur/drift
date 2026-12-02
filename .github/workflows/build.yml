@@ -20,10 +20,23 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Build debug APK
+      - name: Build release APK (small)
+        id: release
+        continue-on-error: true
+        run: gradle assembleRelease --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: steps.release.outcome == 'success'
+        with:
+          name: drift-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Build debug APK (fallback)
+        if: steps.release.outcome != 'success'
         run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
+        if: steps.release.outcome != 'success'
         with:
           name: drift-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk

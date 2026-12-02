@@ -12,13 +12,29 @@ android {
         applicationId = "app.drift"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    // A fixed key so every build installs as an update over the last one.
+    signingConfigs {
+        create("drift") {
+            storeFile = rootProject.file("keystore/drift.jks")
+            storePassword = "driftdrift"
+            keyAlias = "drift"
+            keyPassword = "driftdrift"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("drift")
+        }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("drift")
         }
     }
     compileOptions {
@@ -38,10 +54,10 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.core:core-ktx:1.13.1")
 
-    // Playback (used from step 4)
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("com.google.guava:guava:33.3.0-android")
