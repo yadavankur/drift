@@ -45,7 +45,8 @@ object Scores {
     /** Starts a new Drift day the first time something plays on a new date. */
     private fun touch() {
         val d = LocalDate.now().toString()
-        if (d == today) return
+        // Only move forward: flying west can show an earlier date; that's still the same Drift day.
+        if (d == today || (today.isNotEmpty() && LocalDate.parse(d) < LocalDate.parse(today))) return
         if (today.isNotEmpty()) {
             dayCount++
             val picks = candidates.shuffled().take(2)
