@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
@@ -81,6 +83,8 @@ fun NowPlaying(
     onRepeat: () -> Unit,
     onFavourite: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    nextTitle: String?,
+    onQueue: () -> Unit,
 ) {
     val h = hueFor(track.title)
     val glowA = Color.hsv(h, 0.6f, 0.8f)
@@ -251,7 +255,30 @@ fun NowPlaying(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .clickable(onClick = onQueue)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Coral)
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("UP NEXT", color = Mist, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
+                    Text(
+                        nextTitle ?: "Nothing queued · Next restarts this song",
+                        color = if (nextTitle != null) TextHi else Mist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Show queue", tint = Mist)
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

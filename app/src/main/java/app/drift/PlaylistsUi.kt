@@ -121,6 +121,7 @@ fun PlaylistDetail(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onPlay: (Int) -> Unit,
+    onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
     onMenu: (Track) -> Unit,
 ) {
@@ -162,7 +163,7 @@ fun PlaylistDetail(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Button(
-                onClick = { onPlay(0) },
+                onClick = onPlayAll,
                 enabled = tracks.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink),
             ) {

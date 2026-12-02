@@ -19,12 +19,15 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -57,6 +60,7 @@ fun TrackMenu(
     fromPlaylist: Playlist?,
     onDismiss: () -> Unit,
     onPlayNext: () -> Unit,
+    onPlayAllFromHere: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onFavourite: () -> Unit,
@@ -75,6 +79,7 @@ fun TrackMenu(
                     Text(track.subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
             }
+            MenuItem(Icons.Rounded.PlaylistPlay, "Play all from here") { onPlayAllFromHere(); onDismiss() }
             MenuItem(Icons.Rounded.QueuePlayNext, "Play next") { onPlayNext(); onDismiss() }
             MenuItem(Icons.Rounded.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
             MenuItem(Icons.Rounded.PlaylistAdd, "Add to playlist…") { onDismiss(); onAddToPlaylist() }
@@ -307,5 +312,69 @@ private fun FolderRow(name: String, count: Int, depth: Int, selected: Boolean, o
             overflow = TextOverflow.Ellipsis,
         )
         Text("$count", color = Mist, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+data class QueueItem(val index: Int, val track: Track?, val title: String, val subtitle: String)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QueueSheet(
+    current: Track?,
+    items: List<QueueItem>,
+    onJump: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
+        Column(Modifier.navigationBarsPadding()) {
+            if (current != null) {
+                Text("Now playing", color = Coral, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TrackArt(current.title, 44.dp, corner = 10.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(current.title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current.subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    }
+                }
+            }
+            Text(
+                if (items.isEmpty()) "Up next" else "Up next · ${items.size}",
+                color = Coral,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp),
+            )
+            if (items.isEmpty()) {
+                Text(
+                    "Nothing queued. Next will restart this song.\nUse ⋮ → Play next or Add to queue to line songs up.",
+                    color = Mist,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).padding(bottom = 16.dp),
+                )
+            } else {
+                LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                    items(items, key = { it.index }) { q ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onJump(q.index) }
+                                .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TrackArt(q.track?.title ?: q.title, 40.dp, corner = 10.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(q.title, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(q.subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            }
+                            IconButton(onClick = { onRemove(q.index) }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = Mist)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
