@@ -393,7 +393,7 @@ fun DriftApp(controller: MediaController?) {
                         )
                     }
                     tab == Tab.Playlists && open != null -> {
-                        val list = store.resolve(open, byLongId, byKey, allTracks)
+                        val list = store.resolve(open, byLongId, byKey, tracks)
                         PlaylistDetail(
                             title = open.name,
                             subtitle = if (open.isSearch) "Search: \"${open.query}\" · ${list.size} tracks" else "${list.size} tracks",
@@ -413,7 +413,7 @@ fun DriftApp(controller: MediaController?) {
                     tab == Tab.Playlists -> PlaylistList(
                         playlists = store.playlists,
                         autos = autos,
-                        countOf = { p -> store.resolve(p, byLongId, byKey, allTracks).size },
+                        countOf = { p -> store.resolve(p, byLongId, byKey, tracks).size },
                         onOpen = { id -> openPlaylist = id },
                         onEdit = { p -> editPlaylist = p },
                         onNew = { newPlaylistWith = emptyList() },
