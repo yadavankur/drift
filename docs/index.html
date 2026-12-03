@@ -227,6 +227,7 @@
   .legend { display: flex; gap: 18px; color: var(--mist); font-size: 14px; margin-top: 8px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
   .np-wrap { display: flex; justify-content: center; }
+  .phone .tilt .np { margin: 0 auto; }
   .np { width: 310px; max-width: 86vw; background: var(--ink); border: 8px solid #1c2030; border-radius: 36px; padding: 16px 18px 20px; position: relative; overflow: hidden;
         box-shadow: 0 40px 80px -20px rgba(0,0,0,.8); }
   .np::before { content: ""; position: absolute; inset: -20% -40% 40%; background: radial-gradient(closest-side, rgba(255,122,69,.30), transparent 70%); pointer-events: none; }
@@ -250,6 +251,12 @@
   .np-next { margin-top: 8px; background: rgba(255,255,255,.06); border-radius: 14px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; font-size: 13px; }
   .np-next small { color: var(--mist); font-size: 10px; letter-spacing: 2px; }
 
+  /* 04 band strip */
+  .bands svg { width: 100%; display: block; }
+  #np-live-big { height: 110px; }
+  .presets { display: flex; gap: 8px; justify-content: center; margin-top: 22px; }
+  .presets span { padding: 7px 14px; border-radius: 999px; background: var(--ink); border: 1px solid var(--line); color: var(--mist); font-size: 14px; }
+  .presets .on { color: var(--coral); border-color: var(--coral); }
   /* coming next */
   .nx-h { color: var(--coral); font-size: 14px; letter-spacing: 2px; text-transform: uppercase; margin: 36px 0 -18px; font-weight: 800; }
   a.card.nx { text-decoration: none; display: block; transition: border-color .2s, transform .2s; }
@@ -282,8 +289,20 @@
         <a class="btn ghost" href="https://github.com/yadavankur/drift">View the code</a>
       </div>
       <p class="fine">Free and open source · No account · Nothing leaves your phone</p>
+      <p class="fine" style="margin-top:6px">Latest: <a href="#see">v0.12</a> · the waveform, a new shuffle engine and settings for the brave</p>
     </div>
-    <div class="phone"><div class="chip a">▶ finished · weight ↑</div><div class="chip b">⏭ skipped · weight ↓</div><div class="tilt" id="tilt"><img src="screenshots/nowplaying.png" alt="Drift's Now Playing screen" /><div class="glare"></div></div></div>
+    <div class="phone"><div class="chip a">▶ finished · weight ↑</div><div class="chip b">⏭ skipped · weight ↓</div><div class="tilt" id="tilt"><div class="np">
+        <div class="np-top"><span>⌄</span><span class="np-tag">/Long drive//OST/</span><span>≡+</span></div>
+        <div class="np-art">SP</div>
+        <div class="np-title"><div><b>Saltwater Postcards</b><small>Mira Okafor</small></div><span class="np-heart">♥</span></div>
+        <svg id="np-seek" viewBox="0 0 268 56" role="img" aria-label="Dotted seek bar coloured by bass, mids and highs"></svg>
+        <div class="np-times"><span>1:52</span><span>5:21</span></div>
+        <div class="np-ctl">
+          <svg id="np-live" viewBox="0 0 268 96" aria-hidden="true"></svg>
+          <div class="np-btns"><span class="on">⤨</span><span>⏮</span><b>❚❚</b><span>⏭</span><span>↻</span></div>
+        </div>
+        <div class="np-next"><small>UP NEXT</small><span>Monsoon Letters</span></div>
+      </div><div class="glare"></div></div></div>
   </header>
 </div>
 
@@ -295,7 +314,7 @@
       <h2>A shuffle that <span class="grad">shows its work.</span></h2>
       <p>Every "smart" shuffle is a black box. Drift's is an equation you can read.</p>
       <p>Each song carries a weight. <strong>Play it to the end and it rises. Skip it early and it sinks.</strong> Songs you haven't heard in a while slowly come back, and your favourites get a head start.</p>
-      <p>Tap any song for the breakdown. No cloud, no account, no guessing.</p>
+      <p>Tap any song for the breakdown. Disagree with it? <strong>Push any song up or down</strong> with + and −. No cloud, no account, no guessing.</p>
     </div>
     <div class="card rv d1">
       <div class="song">
@@ -315,7 +334,7 @@
       </div>
       <div class="tune">
         <div class="tune-head">
-          <button type="button" class="tune-name" id="tune-name" title="Tap for another name">⚡ Knobs for the Caffeinated 🦖</button>
+          <button type="button" class="tune-name" id="tune-name" title="Tap for another name">🎛️ Knobs for the Caffeinated ☕</button>
           <span class="tag-new">new</span>
         </div>
         <div class="sliders">
@@ -383,30 +402,23 @@
   </div>
 </section>
 
-<!-- 4: waveform player (coming soon) -->
+<!-- 4: waveform -->
 <section class="feature flip" id="see">
   <div class="wrap grid">
     <div class="copy">
-      <div class="num">04 · COMING SOON</div>
+      <div class="num">04</div>
       <h2>See what <span class="grad">you hear.</span></h2>
       <p>Drift splits every song into <strong>bass, mids and highs</strong>, right on your phone with no microphone.</p>
       <p>The seek bar becomes a map of the whole song: <strong>coral where the bass hits, amber for vocals and melody, green where it's bright and sharp.</strong> You can see the chorus coming.</p>
       <p>Behind the controls, three soft waves move with the music as it plays. Each song is measured once and remembered, and it's all switched off when the screen is.</p>
       <div class="legend"><span><i style="background:var(--coral)"></i>Bass</span><span><i style="background:var(--amber)"></i>Mids</span><span><i style="background:var(--foam)"></i>Highs</span></div>
     </div>
-    <div class="np-wrap">
-      <div class="np">
-        <div class="np-top"><span>⌄</span><span class="np-tag">/Long drive//OST/</span><span>≡+</span></div>
-        <div class="np-art">SP</div>
-        <div class="np-title"><div><b>Saltwater Postcards</b><small>Mira Okafor</small></div><span class="np-heart">♥</span></div>
-        <svg id="np-seek" viewBox="0 0 268 56" role="img" aria-label="Dotted seek bar coloured by bass, mids and highs"></svg>
-        <div class="np-times"><span>1:52</span><span>5:21</span></div>
-        <div class="np-ctl">
-          <svg id="np-live" viewBox="0 0 268 96" aria-hidden="true"></svg>
-          <div class="np-btns"><span class="on">⤨</span><span>⏮</span><b>❚❚</b><span>⏭</span><span>↻</span></div>
-        </div>
-        <div class="np-next"><small>UP NEXT</small><span>Monsoon Letters</span></div>
-      </div>
+    <div class="card bands rv d1">
+      <div class="label">The whole song, at a glance</div>
+      <svg id="np-seek-big" viewBox="0 0 268 56" role="img" aria-label="Dotted seek bar coloured by bass, mids and highs"></svg>
+      <div class="np-times"><span>1:52</span><span>5:21</span></div>
+      <div class="label" style="margin-top:22px">Live, as it plays</div>
+      <svg id="np-live-big" viewBox="0 0 268 96" aria-hidden="true"></svg>
     </div>
   </div>
 </section>
@@ -438,9 +450,10 @@
     <h2>Settings for the <span class="grad">brave.</span></h2>
     <p style="color:var(--mist);max-width:560px;margin:0 auto">Every dial behind the shuffle, tucked away where only the curious will find it. It gets a new name every time you open it.</p>
     <div class="card">
-      <div class="rolled" id="rolled">⚡ Knobs for the Caffeinated 🦖</div>
+      <div class="rolled" id="rolled">🎛️ Knobs for the Caffeinated ☕</div>
       <button class="roll" id="roll">Roll another</button>
-      <p class="fine" style="margin-top:18px">Coming soon.</p>
+      <div class="presets"><span>Gentle</span><span class="on">Balanced</span><span>Strict</span></div>
+      <p class="fine" style="margin-top:14px">Hidden behind the logo. Inside: a dial for every rule, presets, and a live preview of what your changes do to your library.</p>
     </div>
   </div>
 </section>
@@ -453,7 +466,7 @@
     <p style="color:var(--mist);max-width:560px">Drift is built in the open. Here's what's on the bench, roughly in order.</p>
     <h3 class="nx-h">Soon</h3>
     <div class="also">
-      <a class="card nx" href="https://github.com/yadavankur/drift/issues/12"><b>🌊 See what you hear</b><span>A waveform seek bar and live waves for bass, mids and highs.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/24"><b>🎨 Skins</b><span>Tape deck, glass, orbit or brutalist: pick a whole new look.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/14"><b>😴 Sleep timer</b><span>Stop after 30 minutes, or at the end of this song.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/15"><b>🎙️ Podcast mode</b><span>Skip the silences and speed up talk, without chipmunk voices.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/13"><b>📍 Every playlist remembers</b><span>Come back to a playlist exactly where you left it.</span></a>
@@ -462,7 +475,6 @@
     </div>
     <h3 class="nx-h">Later</h3>
     <div class="also">
-      <a class="card nx" href="https://github.com/yadavankur/drift/issues/24"><b>🎨 Skins</b><span>Tape deck, glass, orbit or brutalist: pick a whole new look.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/16"><b>🎚️ Sweet fades</b><span>Crossfades that listen to how each song ends and begins.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/26"><b>📺 Cast to your TV</b><span>Play on a Chromecast, with Drift's own look on the big screen.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/21"><b>🧩 Smart playlists</b><span>Build playlists from rules, like “unplayed for 6 months”.</span></a>
@@ -494,12 +506,10 @@
 </div>
 
 <script>
-  const lead = ["⚙️","🫟","🚀","⚡","👌🏼","📃","🔥","✨"];
-  const things = ["Levers","Knobs","Gears","Dials","Wires","Spells","Alchemy","Loadout","Cheat codes","Toggles","Plumbing","Guts","Sauce","Variables","Parameters","Manual override","Black magic"];
-  const crowd = ["Reckless","Curious","Tinkerers","Wizards","Mad scientists","Control freaks","Overthinkers","Chaos gremlins","Feral","Button-pushers","Unbothered","Danger-seekers","Architects","Initiated","Bold","Fearless","Caffeinated","Unwise"];
-  const tail = ["🦁","🎮","🤖","😎","🦖","🤷🏼‍♀️"];
+  const things = [["Levers","🎚️"],["Knobs","🎛️"],["Gears","⚙️"],["Dials","⏲️"],["Wires","🔌"],["Spells","🪄"],["Alchemy","⚗️"],["Loadout","🎒"],["Cheat codes","🎮"],["Toggles","🔀"],["Plumbing","🔧"],["Guts","🫀"],["Sauce","🌶️"],["Variables","🔣"],["Parameters","📐"],["Manual override","🕹️"],["Black magic","🔮"]];
+  const crowd = [["Reckless","🤪"],["Curious","🧐"],["Tinkerers","🛠️"],["Wizards","🧙"],["Mad scientists","🧪"],["Control freaks","😤"],["Overthinkers","🤔"],["Chaos gremlins","😈"],["Feral","🐺"],["Button-pushers","🔘"],["Unbothered","😌"],["Danger-seekers","🧨"],["Architects","🏗️"],["Initiated","🗝️"],["Bold","🦁"],["Fearless","🦖"],["Caffeinated","☕"],["Unwise","🙈"]];
   const pick = a => a[Math.floor(Math.random() * a.length)];
-  const sillyName = () => `${pick(lead)} ${pick(things)} for the ${pick(crowd)} ${pick(tail)}`;
+  const sillyName = () => { const [t, te] = pick(things), [c, ce] = pick(crowd); return `${te} ${t} for the ${c} ${ce}`; };
   document.getElementById("roll").addEventListener("click", () => {
     document.getElementById("rolled").textContent = sillyName();
   });
@@ -630,7 +640,7 @@
 (() => {
   const C = { b: "#FF7A45", m: "#FFC069", h: "#6FE3D0" };
   let seed = 11; const r = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  const N = 44, played = 0.35, seek = document.getElementById("np-seek"); let o = "";
+  const N = 44, played = 0.35; let o = "";
   for (let i = 0; i < N; i++) {
     const b = .5 + .5 * Math.sin(i / 3.1), m = .4 + .6 * r(), h = .3 + .7 * Math.abs(Math.sin(i / 2.3 + 1));
     const lvl = Math.min(1, (b * .5 + m * .3 + h * .3) * (.45 + .55 * Math.abs(Math.sin(i / 7))) + .1);
@@ -639,8 +649,9 @@
     for (let k = 0; k < n; k++) o += `<circle cx="${x}" cy="${25 - k * 5}" r="1.9" fill="${C[dom]}" opacity="${op}"/><circle cx="${x}" cy="${31 + k * 5}" r="1.9" fill="${C[dom]}" opacity="${op}"/>`;
   }
   const px = 6 + played * 256;
-  seek.innerHTML = o + `<line x1="${px}" y1="2" x2="${px}" y2="54" stroke="#ECEFF5" stroke-width="2" stroke-linecap="round"/>`;
-  const live = document.getElementById("np-live"), W = 268, mid = 48;
+  const seekSvg = o + `<line x1="${px}" y1="2" x2="${px}" y2="54" stroke="#ECEFF5" stroke-width="2" stroke-linecap="round"/>`;
+  ["np-seek", "np-seek-big"].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = seekSvg; });
+  const lives = ["np-live", "np-live-big"].map(id => document.getElementById(id)).filter(Boolean), W = 268, mid = 48;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wave = (t, amp, f, sp, ph) => {
     const top = [], bot = [];
@@ -649,9 +660,10 @@
   };
   const frame = ts => {
     const t = ts / 1000, kick = .75 + .25 * Math.abs(Math.sin(t * 2.2));
-    live.innerHTML = `<path d="${wave(t, 30 * kick, .018, 1.2, 0)}" fill="${C.b}" opacity=".28"/>`
+    const html = `<path d="${wave(t, 30 * kick, .018, 1.2, 0)}" fill="${C.b}" opacity=".28"/>`
       + `<path d="${wave(t, 22, .035, 2.1, 1.5)}" fill="${C.m}" opacity=".24"/>`
       + `<path d="${wave(t, 14 * (.7 + .3 * Math.sin(t * 5)), .07, 3.4, 3)}" fill="${C.h}" opacity=".3"/>`;
+    lives.forEach(l => l.innerHTML = html);
     if (!still) requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
