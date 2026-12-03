@@ -21,6 +21,7 @@ object Catalog {
         }
         byId = all.associateBy { it.id }
         byKey = all.associateBy { it.key }
+        if (all.isNotEmpty()) Scores.librarySize = all.size
         at = now
     }
 

@@ -22,7 +22,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -75,6 +78,8 @@ fun TrackMenu(
     onRemoveFromPlaylist: () -> Unit,
     onDelete: () -> Unit,
     onRename: () -> Unit = {},
+    nudge: Int = 0,
+    onNudge: (Int) -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
@@ -95,6 +100,26 @@ fun TrackMenu(
                 if (isFavourite) "Remove from Favourites" else "Add to Favourites",
                 tint = if (isFavourite) Coral else TextHi,
             ) { onFavourite(); onDismiss() }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Tune, contentDescription = null, tint = TextHi)
+                Spacer(Modifier.width(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Nudge", color = TextHi, style = MaterialTheme.typography.bodyLarge)
+                    Text("Push it up or down in shuffle", color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                IconButton(onClick = { onNudge(-1) }) { Icon(Icons.Rounded.Remove, contentDescription = "Nudge down", tint = TextHi) }
+                Text(
+                    if (nudge > 0) "+$nudge" else "$nudge",
+                    color = if (nudge == 0) Mist else Amber,
+                    fontWeight = FontWeight.Bold,
+                )
+                IconButton(onClick = { onNudge(1) }) { Icon(Icons.Rounded.Add, contentDescription = "Nudge up", tint = TextHi) }
+            }
             MenuItem(Icons.Rounded.Info, "Information") { onDismiss(); onInfo() }
             MenuItem(Icons.Rounded.Edit, "Rename file…") { onDismiss(); onRename() }
             if (fromPlaylist != null) {

@@ -8,29 +8,97 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
-import kotlin.math.roundToInt
+
+/** Every tunable number behind the shuffle. Changing these re-scores your whole history instantly. */
+data class Rules(
+    val finishBoost: Double = 0.10,      // ×1.10 per finish
+    val skipPenalty: Double = 0.10,      // ×0.90 per early skip
+    val limit: Double = 5.0,             // listening score stays within ÷5 … ×5
+    val missedLibraries: Double = 1.0,   // "missed you" doubles after this many library-lengths of plays (0 = off)
+    val missedCap: Double = 2.5,         // …and tops out at this multiplier
+    val favMul: Double = 3.0,
+    val playlistMul: Double = 1.5,
+    val nudgeStep: Double = 0.25,        // ×1.25 per + nudge, ÷1.25 per − nudge
+    val luckyPerDay: Int = 2,
+    val rareMinSkips: Int = 3,
+    val rareRatio: Double = 2.0,         // skips must be at least this many times the finishes
+    val plain: Boolean = false,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("finishBoost", finishBoost).put("skipPenalty", skipPenalty).put("limit", limit)
+        .put("missedLibraries", missedLibraries).put("missedCap", missedCap)
+        .put("favMul", favMul).put("playlistMul", playlistMul).put("nudgeStep", nudgeStep)
+        .put("luckyPerDay", luckyPerDay).put("rareMinSkips", rareMinSkips).put("rareRatio", rareRatio)
+        .put("plain", plain)
+
+    companion object {
+        val Balanced = Rules()
+        val Gentle = Rules(finishBoost = 0.05, skipPenalty = 0.05, limit = 3.0, favMul = 2.0, playlistMul = 1.25)
+        val Strict = Rules(finishBoost = 0.15, skipPenalty = 0.20, limit = 8.0, missedLibraries = 1.5,
+            missedCap = 2.0, favMul = 4.0, playlistMul = 2.0)
+
+        fun fromJson(o: JSONObject, d: Rules = Rules()) = Rules(
+            finishBoost = o.optDouble("finishBoost", d.finishBoost),
+            skipPenalty = o.optDouble("skipPenalty", d.skipPenalty),
+            limit = o.optDouble("limit", d.limit),
+            missedLibraries = o.optDouble("missedLibraries", d.missedLibraries),
+            missedCap = o.optDouble("missedCap", d.missedCap),
+            favMul = o.optDouble("favMul", d.favMul),
+            playlistMul = o.optDouble("playlistMul", d.playlistMul),
+            nudgeStep = o.optDouble("nudgeStep", d.nudgeStep),
+            luckyPerDay = o.optInt("luckyPerDay", d.luckyPerDay),
+            rareMinSkips = o.optInt("rareMinSkips", d.rareMinSkips),
+            rareRatio = o.optDouble("rareRatio", d.rareRatio),
+            plain = o.optBoolean("plain", d.plain),
+        )
+    }
+}
+
+/** One song's weight, part by part (for the Information screen). */
+data class Breakdown(
+    val listening: Double,
+    val missed: Double,
+    val fav: Double,
+    val playlist: Double,
+    val nudges: Int,
+) {
+    val total get() = listening * missed * fav * playlist
+}
 
 /**
- * Ankur's shuffle scoring. Weight = base (0.1–1.9, +0.1 finish / −0.1 skip)
- *   + not-played bonus (0.01 per Drift day since last played, max 1.5 at 150 days)
- *   + 4 if ♥ + 1 if in any of your own playlists.
- * Lucky picks: up to 2 songs finished on their first play (or first in 150 Drift days)
- * get slotted into the top 10 of the next day's shuffle.
- * A "Drift day" is a calendar date on which Drift played something.
+ * The shuffle's memory. Stores what happened to each song (finishes, early skips,
+ * nudges, and how many plays ago it last came up) and works out its weight fresh
+ * from the current [Rules]:
+ *
+ *   weight = listening × missed-you × ♥ × playlist
+ *   listening = (1 + finishBoost)^finishes × (1 − skipPenalty)^skips × (1 + nudgeStep)^nudges, kept within ÷limit … ×limit
+ *   missed-you = 1 + (plays since it last came up ÷ library size ÷ missedLibraries), capped at missedCap
+ *
+ * Lucky picks: up to [Rules.luckyPerDay] songs finished on their first play (or first
+ * in 150 Drift days) are slotted into the top 10 of the next day's shuffle; finishing
+ * one again counts double. A "Drift day" is a date on which Drift played something.
  */
 object Scores {
     const val WINDOW = 150
 
     private var file: File? = null
+    private var rulesFile: File? = null
     private var dayCount = 0
     private var today = ""
-    private val base = HashMap<String, Double>()
-    private val last = HashMap<String, Int>()
-    private val seen = HashMap<String, Int>()
+    private var plays = 0L                                // every song that has come up, ever
+    private val last = HashMap<String, Int>()            // Drift day it last came up
+    private val lastAt = HashMap<String, Long>()         // play number it last came up
+    private val seenAt = HashMap<String, Long>()         // play number it was first seen in the library
     private val fin = HashMap<String, Int>()
+    private val bonus = HashMap<String, Int>()           // extra finishes from lucky picks
     private val skips = HashMap<String, Int>()
+    private val nudges = HashMap<String, Int>()
     private val candidates = LinkedHashSet<String>()
     private val lucky = LinkedHashSet<String>()
+
+    @Volatile var librarySize = 1000
+    var rules = Rules()
+        private set
 
     val version = mutableIntStateOf(0)
 
@@ -38,18 +106,32 @@ object Scores {
 
     fun init(context: Context) {
         if (file != null) return
-        file = File(context.applicationContext.filesDir, "scores.json")
+        val dir = context.applicationContext.filesDir
+        file = File(dir, "scores.json")
+        rulesFile = File(dir, "rules.json")
         load()
+        rulesFile?.takeIf { it.exists() }?.let { f ->
+            runCatching { rules = Rules.fromJson(JSONObject(f.readText())) }
+        }
     }
 
-    /** Starts a new Drift day the first time something plays on a new date. */
+    fun setRules(r: Rules) {
+        rules = r
+        rulesFile?.let { f ->
+            val tmp = File(f.parentFile, "rules.json.tmp")
+            tmp.writeText(r.toJson().toString())
+            tmp.renameTo(f)
+        }
+        version.intValue++
+    }
+
+    /** Starts a new Drift day the first time something plays on a new date (never goes backwards). */
     private fun touch() {
         val d = LocalDate.now().toString()
-        // Only move forward: flying west can show an earlier date; that's still the same Drift day.
         if (d == today || (today.isNotEmpty() && LocalDate.parse(d) < LocalDate.parse(today))) return
         if (today.isNotEmpty()) {
             dayCount++
-            val picks = candidates.shuffled().take(2)
+            val picks = candidates.shuffled().take(rules.luckyPerDay.coerceAtLeast(0))
             if (picks.isNotEmpty()) {
                 lucky.clear()
                 lucky.addAll(picks)
@@ -59,19 +141,53 @@ object Scores {
         today = d
     }
 
-    fun baseOf(k: String): Double = base[k] ?: 1.0
+    // ---------- weights ----------
 
-    fun neglect(k: String): Double {
-        val ref = last[k] ?: seen.getOrPut(k) { dayCount }
-        return (dayCount - ref).coerceIn(0, WINDOW) * 0.01
+    fun listening(k: String, r: Rules = rules): Double {
+        val f = (fin[k] ?: 0) + (bonus[k] ?: 0)
+        val s = skips[k] ?: 0
+        val n = nudges[k] ?: 0
+        val raw = Math.pow(1 + r.finishBoost, f.toDouble()) *
+            Math.pow((1 - r.skipPenalty).coerceAtLeast(0.01), s.toDouble()) *
+            Math.pow(1 + r.nudgeStep, n.toDouble())
+        return raw.coerceIn(1 / r.limit, r.limit)
     }
 
-    fun weight(k: String, fav: Boolean, inPlaylist: Boolean): Double =
-        baseOf(k) + neglect(k) + (if (fav) 4.0 else 0.0) + (if (inPlaylist) 1.0 else 0.0)
+    fun missed(k: String, r: Rules = rules): Double {
+        if (r.missedLibraries <= 0) return 1.0
+        val ref = lastAt[k] ?: seenAt.getOrPut(k) { plays }
+        val libs = (plays - ref).toDouble() / librarySize.coerceAtLeast(1) / r.missedLibraries
+        return (1 + libs).coerceIn(1.0, r.missedCap.coerceAtLeast(1.0))
+    }
 
-    /** What a song has earned (no not-played bonus, no lucky boost): used for Popular. */
-    fun earned(k: String, fav: Boolean, inPlaylist: Boolean): Double =
-        baseOf(k) + (if (fav) 4.0 else 0.0) + (if (inPlaylist) 1.0 else 0.0)
+    fun breakdown(k: String, fav: Boolean, inPlaylist: Boolean, r: Rules = rules) = Breakdown(
+        listening = listening(k, r),
+        missed = missed(k, r),
+        fav = if (fav) r.favMul else 1.0,
+        playlist = if (inPlaylist) r.playlistMul else 1.0,
+        nudges = nudges[k] ?: 0,
+    )
+
+    fun weight(k: String, fav: Boolean, inPlaylist: Boolean, r: Rules = rules): Double =
+        breakdown(k, fav, inPlaylist, r).total
+
+    /** What a song has earned (no missed-you, no lucky boost): used for sparkles. */
+    fun earned(k: String, fav: Boolean, inPlaylist: Boolean, r: Rules = rules): Double =
+        listening(k, r) * (if (fav) r.favMul else 1.0) * (if (inPlaylist) r.playlistMul else 1.0)
+
+    /** Kept skipping: at least [Rules.rareMinSkips] early skips, and skips ≥ ratio × finishes. */
+    fun rarelyEnjoyed(k: String, r: Rules = rules): Boolean {
+        val s = skipCount(k)
+        return s >= r.rareMinSkips && s >= r.rareRatio * finishes(k)
+    }
+
+    fun isLucky(k: String) = k in lucky
+    fun luckyKeys(): Set<String> = lucky.toSet()
+    fun finishes(k: String) = fin[k] ?: 0
+    fun skipCount(k: String) = skips[k] ?: 0
+    fun nudgeOf(k: String) = nudges[k] ?: 0
+    fun daysAgo(k: String): Int? = last[k]?.let { dayCount - it }
+    fun playsSince(k: String): Long? = lastAt[k]?.let { plays - it }
 
     fun driftDays() = dayCount + 1
     fun totalFinishes() = fin.values.sum()
@@ -79,58 +195,53 @@ object Scores {
     fun mostFinished(): Pair<String, Int>? = fin.maxByOrNull { it.value }?.toPair()
     fun mostSkipped(): Pair<String, Int>? = skips.maxByOrNull { it.value }?.toPair()
 
-    /** A file was renamed: carry its whole scoring history to the new fingerprint. */
-    fun renameKey(old: String, new: String) {
-        fun <V> move(m: HashMap<String, V>) { m.remove(old)?.let { m[new] = it } }
-        move(base); move(last); move(seen); move(fin); move(skips)
-        if (candidates.remove(old)) candidates.add(new)
-        if (lucky.remove(old)) lucky.add(new)
-        changed()
-    }
+    // ---------- events ----------
 
-    fun isLucky(k: String) = k in lucky
-    fun luckyKeys(): Set<String> = lucky.toSet()
-    fun finishes(k: String) = fin[k] ?: 0
-    fun skipCount(k: String) = skips[k] ?: 0
-    fun daysAgo(k: String): Int? = last[k]?.let { dayCount - it }
-
-    /** Skipped down to 0.4 or less, with at least 6 more skips than full plays. */
-    fun rarelyEnjoyed(k: String): Boolean = baseOf(k) <= 0.4001 && skipCount(k) - finishes(k) >= 6
-
-    /** A song started playing: resets its not-played bonus and uses up any lucky boost. */
+    /** A song started playing: resets its missed-you bonus and uses up any lucky boost. */
     fun presented(k: String): Presented {
         touch()
         val prev = last[k]
         val first = prev == null || dayCount - prev >= WINDOW
         last[k] = dayCount
+        lastAt[k] = plays
+        plays++
         val wasLucky = lucky.remove(k)
         changed()
         return Presented(first, wasLucky)
     }
 
     fun finished(k: String, wasLucky: Boolean, firstTime: Boolean) {
-        adjust(k, if (wasLucky) 0.2 else 0.1)
         fin[k] = finishes(k) + 1
+        if (wasLucky) bonus[k] = (bonus[k] ?: 0) + 1
         if (firstTime) candidates.add(k)
         changed()
     }
 
     fun skipped(k: String) {
-        adjust(k, -0.1)
         skips[k] = skipCount(k) + 1
         changed()
     }
 
     /** Went straight back to a song just skipped: undo that skip. */
     fun refund(k: String) {
-        adjust(k, 0.1)
         skips[k] = (skipCount(k) - 1).coerceAtLeast(0)
         changed()
     }
 
-    private fun adjust(k: String, d: Double) {
-        val v = ((baseOf(k) + d).coerceIn(0.1, 1.9) * 100).roundToInt() / 100.0
-        base[k] = v
+    /** Your own push up (+1) or down (−1). */
+    fun nudge(k: String, by: Int) {
+        val n = nudgeOf(k) + by
+        if (n == 0) nudges.remove(k) else nudges[k] = n
+        changed()
+    }
+
+    /** A file was renamed: carry its whole history to the new fingerprint. */
+    fun renameKey(old: String, new: String) {
+        fun <V> move(m: HashMap<String, V>) { m.remove(old)?.let { m[new] = it } }
+        move(last); move(lastAt); move(seenAt); move(fin); move(bonus); move(skips); move(nudges)
+        if (candidates.remove(old)) candidates.add(new)
+        if (lucky.remove(old)) lucky.add(new)
+        changed()
     }
 
     private fun changed() {
@@ -145,12 +256,20 @@ object Scores {
             val o = JSONObject(f.readText())
             dayCount = o.optInt("dayCount")
             today = o.optString("today")
+            plays = o.optLong("plays")
             fun ints(name: String, into: HashMap<String, Int>) =
                 o.optJSONObject(name)?.let { j -> j.keys().forEach { into[it] = j.getInt(it) } }
-            o.optJSONObject("base")?.let { j -> j.keys().forEach { base[it] = j.getDouble(it) } }
-            ints("last", last); ints("seen", seen); ints("fin", fin); ints("skips", skips)
+            fun longs(name: String, into: HashMap<String, Long>) =
+                o.optJSONObject(name)?.let { j -> j.keys().forEach { into[it] = j.getLong(it) } }
+            ints("last", last); ints("fin", fin); ints("bonus", bonus); ints("skips", skips); ints("nudges", nudges)
+            longs("lastAt", lastAt); longs("seenAt", seenAt)
             o.optJSONArray("cand")?.let { a -> (0 until a.length()).forEach { candidates.add(a.getString(it)) } }
             o.optJSONArray("lucky")?.let { a -> (0 until a.length()).forEach { lucky.add(a.getString(it)) } }
+            // From the first engine: its separate "base" score is retired (the counts carry on),
+            // and its day-based "seen" becomes "seen at play 0".
+            if (!o.has("plays")) {
+                o.optJSONObject("seen")?.keys()?.forEach { seenAt[it] = 0L }
+            }
         } catch (e: Exception) {
             f.copyTo(File(f.parentFile, "scores.broken.json"), overwrite = true)
         }
@@ -160,9 +279,9 @@ object Scores {
         val f = file ?: return
         fun obj(m: Map<String, Number>) = JSONObject().also { j -> m.forEach { (k, v) -> j.put(k, v) } }
         val o = JSONObject()
-            .put("dayCount", dayCount).put("today", today)
-            .put("base", obj(base)).put("last", obj(last)).put("seen", obj(seen))
-            .put("fin", obj(fin)).put("skips", obj(skips))
+            .put("version", 2).put("dayCount", dayCount).put("today", today).put("plays", plays)
+            .put("last", obj(last)).put("lastAt", obj(lastAt)).put("seenAt", obj(seenAt))
+            .put("fin", obj(fin)).put("bonus", obj(bonus)).put("skips", obj(skips)).put("nudges", obj(nudges))
             .put("cand", JSONArray(candidates.toList())).put("lucky", JSONArray(lucky.toList()))
         val tmp = File(f.parentFile, "scores.json.tmp")
         tmp.writeText(o.toString())

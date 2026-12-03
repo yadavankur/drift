@@ -67,10 +67,14 @@ Browsing in the car never interrupts what's playing. Pick **Shuffle all** at the
 
 Every song has a weight. Shuffle puts the whole queue in order using those weights, so heavier songs tend to come earlier. Every song still plays once per shuffle.
 
-- **Listening:** starts at 1.0. Playing a song to the end nudges it up (+0.1). Skipping in the first 20% nudges it down (−0.1). It never goes below 0.1 or above 1.9. Going back to a song you just skipped undoes the skip. Pausing or switching the car off never counts against a song.
-- **Missed you:** a song you haven't heard gains a little each day you use Drift (+0.01), up to +1.5 after about five months.
-- **Favourite:** +4. **In one of your playlists:** +1.
+Drift remembers what happened to each song (finishes, early skips, your nudges, and how many plays ago it last came up) and works its weight out fresh, so changing a setting re-scores your whole history at once.
+
+- **Listening:** each finish makes a song 10% more likely, each skip in the first 20% makes it 10% less likely. It can't go beyond 5× either way. Going back to a song you just skipped undoes the skip. Pausing or switching the car off never counts against a song.
+- **Missed you:** the longer since a song last came up, the more likely it gets. It doubles once you've heard a whole library's worth of songs since, and tops out at 2.5×. So it scales with your library and with how much you listen, not with the calendar.
+- **Favourite:** ×3. **In one of your playlists:** ×1.5. **Your nudges:** +/− on any song, 25% each.
 - **Lucky picks:** now and then, a song you enjoyed the first time it came up gets moved near the top of the next day's shuffle.
+
+Every one of these numbers can be changed, along with presets and a plain random option, on a hidden screen. It's behind the logo, if you're brave.
 
 Prefer pure randomness? Choose **⋮ → Plain random shuffle** at the top of the app.
 
@@ -87,7 +91,7 @@ Built with Kotlin, Jetpack Compose and Media3. Everything is stored in small fil
 |---|---|
 | Screens | `App.kt`, `NowPlaying.kt`, `PlaylistsUi.kt`, `Dialogs.kt`, `Rewind.kt` |
 | Playback | `PlaybackService.kt` (playback, car, shuffle order, back/skip rules) |
-| Learning | `Scores.kt` (weights), `PlayStats.kt` (play counts and history) |
+| Learning | `Scores.kt` (rules and weights), `Tuning.kt` (the hidden settings), `PlayStats.kt` (play counts and history) |
 | Library | `Library.kt`, `Names.kt` (title clean-up), `Playlists.kt`, `Catalog.kt` |
 | Car and art | `CarLibrary.kt`, `ArtProvider.kt`, `Art.kt` |
 

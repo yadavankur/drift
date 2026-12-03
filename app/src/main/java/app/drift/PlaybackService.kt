@@ -138,7 +138,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             },
             luckyKeys = { Scores.luckyKeys() },
-            plain = { prefs.getBoolean("plain_shuffle", false) },
+            plain = { Scores.rules.plain },
         )
         exo.addListener(PlayTracker(exo))
         exo.addListener(ScoreTracker(player))

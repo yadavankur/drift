@@ -136,7 +136,15 @@ fun DriftApp(controller: MediaController?) {
     val statsVersion = PlayStats.version.intValue
     remember { Scores.init(context); true }
     val scoreVersion = Scores.version.intValue
-    var plainShuffle by remember { mutableStateOf(prefs.getBoolean("plain_shuffle", false)) }
+    // Plain random now lives with the other shuffle rules (carry over the old switch once).
+    remember {
+        if (prefs.getBoolean("plain_shuffle", false) && !Scores.rules.plain) Scores.setRules(Scores.rules.copy(plain = true))
+        prefs.edit().remove("plain_shuffle").apply()
+        true
+    }
+    val plainShuffle = remember(scoreVersion) { Scores.rules.plain }
+    var braveName by remember { mutableStateOf(BraveName.roll()) }
+    var showTuning by remember { mutableStateOf(false) }
     var animations by remember { mutableStateOf(prefs.getBoolean("animations", true)) }
     var logoIcon by remember { mutableStateOf(prefs.getBoolean("logo_icon", false)) }
     var rewind by remember { mutableStateOf<RewindCard?>(null) }
@@ -156,6 +164,7 @@ fun DriftApp(controller: MediaController?) {
     LaunchedEffect(granted, scanKey) {
         if (granted) {
             allTracks = withContext(Dispatchers.IO) { Library.scan(context) }
+            if (allTracks.isNotEmpty()) Scores.librarySize = allTracks.size
             scanned = true
         }
     }
@@ -252,8 +261,8 @@ fun DriftApp(controller: MediaController?) {
         when (tab) {
             Tab.Recent -> f.sortedByDescending { it.addedSec }
             Tab.Fav -> f.filter { it.key in favKeys }
-            Tab.Popular -> f.filter { Scores.baseOf(it.key) > 1.0001 }
-                .sortedWith(compareByDescending<Track> { Scores.baseOf(it.key) }.thenByDescending { PlayStats.totalPlays(it.key) })
+            Tab.Popular -> f.filter { Scores.listening(it.key) > 1.0001 }
+                .sortedWith(compareByDescending<Track> { Scores.listening(it.key) }.thenByDescending { PlayStats.totalPlays(it.key) })
             else -> f
         }
     }
@@ -301,7 +310,7 @@ fun DriftApp(controller: MediaController?) {
             AutoList("auto:history", "History", AutoKind.History,
                 PlayStats.history().mapNotNull { trackForKey(it) }, "last 50"),
             AutoList("auto:rare", "Rarely enjoyed", AutoKind.Rare,
-                tracks.filter { Scores.rarelyEnjoyed(it.key) }.sortedBy { Scores.baseOf(it.key) }, "delete candidates"),
+                tracks.filter { Scores.rarelyEnjoyed(it.key) }.sortedWith(compareByDescending<Track> { Scores.skipCount(it.key) - Scores.finishes(it.key) }.thenBy { Scores.listening(it.key) }), "delete candidates"),
         )
     }
 
@@ -433,6 +442,7 @@ fun DriftApp(controller: MediaController?) {
 
     BackHandler(enabled = openPlaylist != null) { openPlaylist = null }
     BackHandler(enabled = showNow) { showNow = false }
+    BackHandler(enabled = showTuning) { showTuning = false }
 
     Box(Modifier.fillMaxSize().background(Ink)) {
         Column(Modifier.fillMaxSize()) {
@@ -455,11 +465,13 @@ fun DriftApp(controller: MediaController?) {
                     logoIcon = false
                     prefs.edit().putBoolean("logo_icon", false).apply()
                 },
-                onIconDoubleTap = { rewind = Rewind.pick(allTracks, store, rewind) },
+                onIconDoubleTap = {
+                    braveName = BraveName.roll()
+                    rewind = Rewind.pick(allTracks, store, rewind)
+                },
                 onTogglePlain = {
-                    plainShuffle = !plainShuffle
-                    prefs.edit().putBoolean("plain_shuffle", plainShuffle).apply()
-                    toast(if (plainShuffle) "Shuffle: plain random" else "Shuffle: learns from you")
+                    Scores.setRules(Scores.rules.copy(plain = !plainShuffle))
+                    toast(if (!plainShuffle) "Shuffle: plain random" else "Shuffle: learns from you")
                 },
             )
             if (tab != Tab.Playlists) {
@@ -640,6 +652,35 @@ fun DriftApp(controller: MediaController?) {
         }
 
         AnimatedVisibility(
+            visible = showTuning,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            TuningScreen(
+                name = braveName,
+                rules = remember(scoreVersion) { Scores.rules },
+                librarySize = allTracks.size,
+                preview = { r ->
+                    val ws = tracks.map { Scores.weight(it.key, it.key in favKeys, it.key in listKeys, r) }
+                    val total = ws.sum().coerceAtLeast(1e-9)
+                    val favShare = tracks.indices.filter { tracks[it].key in favKeys }.sumOf { ws[it] } / total
+                    buildList {
+                        add("Rarely enjoyed" to "${tracks.count { Scores.rarelyEnjoyed(it.key, r) }} songs")
+                        add("♥ songs" to when {
+                            favKeys.isEmpty() -> "no favourites yet"
+                            favShare >= 0.5 -> "${(favShare * 100).roundToInt()}% of plays"
+                            else -> "about 1 in ${(1 / favShare).roundToInt().coerceAtLeast(1)} plays"
+                        })
+                        if (ws.isNotEmpty()) add("Most vs least likely song" to "${(ws.max() / ws.min()).roundToInt()}×")
+                        if (r.plain) add("Shuffle" to "plain random")
+                    }
+                },
+                onChange = { Scores.setRules(it) },
+                onClose = { showTuning = false },
+            )
+        }
+
+        AnimatedVisibility(
             visible = showNow && current != null,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
@@ -700,6 +741,8 @@ fun DriftApp(controller: MediaController?) {
             onInfo = { infoFor = t },
             onRemoveFromPlaylist = { fromPlaylist?.let { store.remove(it.id, t) } },
             onDelete = { requestDelete(t) },
+            nudge = remember(scoreVersion) { Scores.nudgeOf(t.key) },
+            onNudge = { Scores.nudge(t.key, it) },
             onRename = { renameFor = t },
         )
     }
@@ -750,7 +793,16 @@ fun DriftApp(controller: MediaController?) {
     }
 
     rewind?.let { card ->
-        RewindDialog(card, onAnother = { rewind = Rewind.pick(allTracks, store, card) }, onDismiss = { rewind = null })
+        RewindDialog(
+            card,
+            onAnother = { rewind = Rewind.pick(allTracks, store, card) },
+            onDismiss = { rewind = null },
+            braveName = braveName,
+            onBrave = {
+                rewind = null
+                showTuning = true
+            },
+        )
     }
 
     renameFor?.let { t ->
@@ -771,19 +823,27 @@ fun DriftApp(controller: MediaController?) {
         val k = t.key
         val fav = k in favKeys
         val inList = k in listKeys
+        val bd = Scores.breakdown(k, fav, inList)
+        fun m(d: Double) = "×" + "%.2f".format(d).trimEnd('0').trimEnd('.')
         val parts = buildList {
-            add("base %.2f".format(Scores.baseOf(k)))
-            val n = Scores.neglect(k)
-            if (n > 0) add("not played +%.2f".format(n))
-            if (fav) add("♥ +4")
-            if (inList) add("playlist +1")
+            add("listening ${m(bd.listening)}")
+            if (bd.missed > 1.0001) add("missed you ${m(bd.missed)}")
+            if (fav) add("♥ ${m(bd.fav)}")
+            if (inList) add("playlist ${m(bd.playlist)}")
         }
         val rows = buildList {
-            add("Shuffle weight" to "%.2f = %s".format(Scores.weight(k, fav, inList), parts.joinToString(" + ")))
+            add("Shuffle weight" to "%.2f".format(bd.total) + (if (Scores.rules.plain) "  (plain random is on)" else ""))
+            add("Made of" to parts.joinToString(" · "))
+            add("Listening" to buildString {
+                append("${Scores.finishes(k)} finished · ${Scores.skipCount(k)} skipped")
+                if (bd.nudges != 0) append(" · nudged ${if (bd.nudges > 0) "+" else ""}${bd.nudges}")
+            })
             if (Scores.isLucky(k)) add("Lucky pick" to "In the top 10 of your next shuffle")
             add("Plays (20 s or more)" to PlayStats.totalPlays(k).toString())
-            add("Finished / skipped" to "${Scores.finishes(k)} / ${Scores.skipCount(k)}")
-            add("Last played" to (Scores.daysAgo(k)?.let { if (it == 0) "Today" else "$it Drift days ago" } ?: "Not yet"))
+            add("Last came up" to (Scores.playsSince(k)?.let { n ->
+                val d = Scores.daysAgo(k) ?: 0
+                "${"%,d".format(n)} plays ago" + if (d == 0) " (today)" else " ($d Drift ${if (d == 1) "day" else "days"})"
+            } ?: "Not yet"))
         }
         InfoDialog(t, rows) { infoFor = null }
     }

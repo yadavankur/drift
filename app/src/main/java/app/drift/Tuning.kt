@@ -1,0 +1,258 @@
+package app.drift
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+/** "⚡ Knobs for the Caffeinated ☕": every word brings its own emoji. */
+object BraveName {
+    private val things = listOf(
+        "Levers" to "🎚️", "Knobs" to "🎛️", "Gears" to "⚙️", "Dials" to "⏲️", "Wires" to "🔌",
+        "Spells" to "🪄", "Alchemy" to "⚗️", "Loadout" to "🎒", "Cheat codes" to "🎮", "Toggles" to "🔀",
+        "Plumbing" to "🔧", "Guts" to "🫀", "Sauce" to "🌶️", "Variables" to "🔣", "Parameters" to "📐",
+        "Manual override" to "🕹️", "Black magic" to "🔮",
+    )
+    private val crowds = listOf(
+        "Reckless" to "🤪", "Curious" to "🧐", "Tinkerers" to "🛠️", "Wizards" to "🧙", "Mad scientists" to "🧪",
+        "Control freaks" to "😤", "Overthinkers" to "🤔", "Chaos gremlins" to "😈", "Feral" to "🐺",
+        "Button-pushers" to "🔘", "Unbothered" to "😌", "Danger-seekers" to "🧨", "Architects" to "🏗️",
+        "Initiated" to "🗝️", "Bold" to "🦁", "Fearless" to "🦖", "Caffeinated" to "☕", "Unwise" to "🙈",
+    )
+
+    fun roll(): String {
+        val (t, te) = things.random()
+        val (c, ce) = crowds.random()
+        return "$te $t for the $c $ce"
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(
+        title,
+        color = Coral,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 26.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun Dial(
+    label: String,
+    value: String,
+    v: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    help: String? = null,
+    onChange: (Float) -> Unit,
+) {
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = TextHi, modifier = Modifier.weight(1f))
+            Text(value, color = Amber, fontWeight = FontWeight.Bold)
+        }
+        if (help != null) Text(help, color = Mist, style = MaterialTheme.typography.bodySmall)
+        Slider(
+            value = v.coerceIn(range.start, range.endInclusive),
+            onValueChange = { onChange((it / step).roundToInt() * step) },
+            valueRange = range,
+            steps = (((range.endInclusive - range.start) / step).roundToInt() - 1).coerceAtLeast(0),
+            colors = SliderDefaults.colors(
+                thumbColor = Coral,
+                activeTrackColor = Coral,
+                inactiveTrackColor = Color.White.copy(alpha = 0.12f),
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun Preset(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Coral.copy(alpha = 0.18f) else Deep)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(label, color = if (selected) Coral else Mist, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+    }
+}
+
+private fun x(d: Double) = if (d % 1.0 == 0.0) "×${d.toInt()}" else "×%.2f".format(d).trimEnd('0').trimEnd('.')
+private fun pct(d: Double) = "${(d * 100).roundToInt()}%"
+
+/**
+ * Every dial behind the shuffle. Each change applies at once and re-scores your whole history.
+ * [preview] says what the current settings would do to your library.
+ */
+@Composable
+fun TuningScreen(
+    name: String,
+    rules: Rules,
+    librarySize: Int,
+    preview: (Rules) -> List<Pair<String, String>>,
+    onChange: (Rules) -> Unit,
+    onClose: () -> Unit,
+) {
+    val rows = remember(rules) { preview(rules) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Ink)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TextHi) }
+            }
+            Text(
+                name,
+                style = TextStyle(
+                    brush = Brush.linearGradient(listOf(Coral, Amber, Foam)),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Black,
+                    lineHeight = 36.sp,
+                ),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("Every dial behind the shuffle. Changes apply at once and re-score your whole history.", color = Mist)
+
+            // What these settings do to your library, live.
+            Column(
+                Modifier
+                    .padding(top = 18.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Deep)
+                    .padding(16.dp)
+            ) {
+                Text("WITH THESE SETTINGS", color = Mist, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
+                rows.forEach { (k, v) ->
+                    Row(Modifier.padding(top = 8.dp)) {
+                        Text(k, color = Mist, modifier = Modifier.weight(1f))
+                        Text(v, color = TextHi, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Preset("Gentle", rules == Rules.Gentle.copy(plain = rules.plain)) { onChange(Rules.Gentle) }
+                Preset("Balanced", rules == Rules.Balanced.copy(plain = rules.plain)) { onChange(Rules.Balanced) }
+                Preset("Strict", rules == Rules.Strict.copy(plain = rules.plain)) { onChange(Rules.Strict) }
+            }
+
+            Section("Listening")
+            Dial("Finish boost", "+${pct(rules.finishBoost)} per finish", (rules.finishBoost * 100).toFloat(), 0f..25f, 1f,
+                "Playing a song to the end") { onChange(rules.copy(finishBoost = it / 100.0)) }
+            Dial("Skip penalty", "−${pct(rules.skipPenalty)} per skip", (rules.skipPenalty * 100).toFloat(), 0f..30f, 1f,
+                "Pressing next in the first 20%") { onChange(rules.copy(skipPenalty = it / 100.0)) }
+            Dial("Limits", "up to ${x(rules.limit)} either way", rules.limit.toFloat(), 2f..10f, 0.5f,
+                "How far listening alone can push a song") { onChange(rules.copy(limit = it.toDouble())) }
+
+            Section("Missed you")
+            val libs = rules.missedLibraries
+            Dial(
+                "Comes back",
+                if (libs <= 0) "Off" else "doubles after ~${"%,d".format((librarySize * libs).roundToInt())} plays",
+                libs.toFloat(), 0f..3f, 0.25f,
+                "Songs you haven't heard in a while grow more likely. 1 = one library's worth of listening.",
+            ) { onChange(rules.copy(missedLibraries = it.toDouble())) }
+            Dial("Up to", x(rules.missedCap), rules.missedCap.toFloat(), 1.5f..4f, 0.25f) {
+                onChange(rules.copy(missedCap = it.toDouble()))
+            }
+
+            Section("Boosts")
+            Dial("♥ Favourites", x(rules.favMul), rules.favMul.toFloat(), 1f..6f, 0.5f) { onChange(rules.copy(favMul = it.toDouble())) }
+            Dial("In one of your playlists", x(rules.playlistMul), rules.playlistMul.toFloat(), 1f..3f, 0.25f) {
+                onChange(rules.copy(playlistMul = it.toDouble()))
+            }
+            Dial("Each + / − nudge", "${pct(rules.nudgeStep)} per nudge", (rules.nudgeStep * 100).toFloat(), 5f..100f, 5f) {
+                onChange(rules.copy(nudgeStep = it / 100.0))
+            }
+
+            Section("Lucky picks")
+            Dial(
+                "Per day",
+                if (rules.luckyPerDay == 0) "Off" else "${rules.luckyPerDay}",
+                rules.luckyPerDay.toFloat(), 0f..5f, 1f,
+                "Songs you finished the first time they came up, moved into the top 10 the next day",
+            ) { onChange(rules.copy(luckyPerDay = it.roundToInt())) }
+
+            Section("Rarely enjoyed")
+            Dial("At least", "${rules.rareMinSkips} skips", rules.rareMinSkips.toFloat(), 1f..10f, 1f) {
+                onChange(rules.copy(rareMinSkips = it.roundToInt()))
+            }
+            Dial("And skips are", "${x(rules.rareRatio)} the finishes", rules.rareRatio.toFloat(), 1f..5f, 0.5f) {
+                onChange(rules.copy(rareRatio = it.toDouble()))
+            }
+
+            Section("Or…")
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Plain random shuffle", color = TextHi)
+                    Text("Ignore everything above. Your history keeps counting.", color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = rules.plain,
+                    onCheckedChange = { onChange(rules.copy(plain = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onChange(Rules.Balanced) }
+                    .padding(horizontal = 4.dp, vertical = 8.dp)
+            ) { Text("Reset to defaults", color = Mist) }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}

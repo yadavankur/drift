@@ -59,7 +59,7 @@ object Rewind {
 }
 
 @Composable
-fun RewindDialog(card: RewindCard, onAnother: () -> Unit, onDismiss: () -> Unit) {
+fun RewindDialog(card: RewindCard, onAnother: () -> Unit, onDismiss: () -> Unit, braveName: String? = null, onBrave: () -> Unit = {}) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Deep,
@@ -80,6 +80,12 @@ fun RewindDialog(card: RewindCard, onAnother: () -> Unit, onDismiss: () -> Unit)
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(card.line, color = Mist, textAlign = TextAlign.Center)
+                if (braveName != null) {
+                    Spacer(Modifier.height(20.dp))
+                    TextButton(onClick = onBrave) {
+                        Text(braveName, color = Amber, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onAnother) { Text("Another", color = Coral, fontWeight = FontWeight.Bold) } },
