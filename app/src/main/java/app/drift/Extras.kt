@@ -4,35 +4,62 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sqrt
 
 /**
  * Taps the decoded audio (no microphone permission) and keeps a rough loudness
- * level, 0..1, for the Now Playing glow. Audio is decoded slightly ahead of what
+ * level, plus bass / mids / highs, for the Now Playing glow and live waves. Audio is decoded slightly ahead of what
  * you hear, so the pulse is loose rather than beat-exact.
  */
 object Loudness : TeeAudioProcessor.AudioBufferSink {
     @Volatile var level = 0f
+    @Volatile var bass = 0f
+    @Volatile var mids = 0f
+    @Volatile var highs = 0f
     private var encoding = C.ENCODING_PCM_16BIT
+    private var channels = 2
+    private var aLow = 0.035
+    private var aHigh = 0.43
+    private var lpLow = 0.0
+    private var lpHigh = 0.0
 
     override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
         this.encoding = encoding
-        level = 0f
+        channels = channelCount.coerceAtLeast(1)
+        val sr = sampleRateHz.coerceAtLeast(8000).toDouble()
+        aLow = 1 - exp(-2 * PI * 250 / sr)
+        aHigh = 1 - exp(-2 * PI * 4000 / sr)
+        lpLow = 0.0
+        lpHigh = 0.0
+        level = 0f; bass = 0f; mids = 0f; highs = 0f
     }
 
     override fun handleBuffer(buffer: ByteBuffer) {
         val b = buffer.duplicate().order(ByteOrder.nativeOrder())
-        var sum = 0.0
+        val isFloat = encoding == C.ENCODING_PCM_FLOAT
+        if (!isFloat && encoding != C.ENCODING_PCM_16BIT) return
+        val bytesPer = if (isFloat) 4 else 2
+        var sum = 0.0; var sb = 0.0; var sm = 0.0; var sh = 0.0
         var n = 0
-        when (encoding) {
-            C.ENCODING_PCM_FLOAT -> while (b.remaining() >= 4 && n < 4096) {
-                val v = b.float; sum += v * v; n++
-            }
-            C.ENCODING_PCM_16BIT -> while (b.remaining() >= 2 && n < 4096) {
-                val v = b.short / 32768f; sum += v * v; n++
-            }
+        while (b.remaining() >= bytesPer * channels && n < 4096) {
+            var x = 0.0
+            for (k in 0 until channels) x += if (isFloat) b.float.toDouble() else b.short / 32768.0
+            x /= channels
+            lpLow += aLow * (x - lpLow)
+            lpHigh += aHigh * (x - lpHigh)
+            val m = lpHigh - lpLow
+            val h = x - lpHigh
+            sum += x * x; sb += lpLow * lpLow; sm += m * m; sh += h * h
+            n++
         }
-        if (n > 0) level = sqrt(sum / n).toFloat()
+        if (n > 0) {
+            level = sqrt(sum / n).toFloat()
+            bass = sqrt(sb / n).toFloat()
+            mids = sqrt(sm / n).toFloat()
+            highs = sqrt(sh / n).toFloat()
+        }
     }
 }
 

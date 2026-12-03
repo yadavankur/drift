@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -164,19 +165,36 @@ fun NowPlaying(
 
     // The glow follows the music's loudness: quick to rise, slow to fall.
     var pulse by remember { mutableFloatStateOf(0f) }
+    var waveTime by remember { mutableFloatStateOf(0f) }
+    var bassEnv by remember { mutableFloatStateOf(0f) }
+    var midsEnv by remember { mutableFloatStateOf(0f) }
+    var highsEnv by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying, animations) {
         if (!(isPlaying && animations)) {
-            pulse = 0f
+            pulse = 0f; bassEnv = 0f; midsEnv = 0f; highsEnv = 0f
             return@LaunchedEffect
         }
         var env = 0f
+        // Each band is scaled against its own recent peak, so quiet and loud songs both move.
+        var peakB = 0.02f; var peakM = 0.02f; var peakH = 0.005f
+        fun follow(cur: Float, target: Float) = cur + (target - cur) * (if (target > cur) 0.35f else 0.06f)
         while (true) {
-            withFrameNanos { }
+            val nanos = withFrameNanos { it }
+            waveTime = (nanos / 1_000_000_000.0 % 10_000).toFloat()
             val target = (Loudness.level * 3.2f).coerceIn(0f, 1f)
             env += (target - env) * (if (target > env) 0.45f else 0.07f)
             pulse = env
+            val b = Loudness.bass; val m = Loudness.mids; val h = Loudness.highs
+            peakB = maxOf(peakB * 0.997f, b, 0.02f); peakM = maxOf(peakM * 0.997f, m, 0.02f); peakH = maxOf(peakH * 0.997f, h, 0.005f)
+            bassEnv = follow(bassEnv, (b / peakB).coerceIn(0f, 1f))
+            midsEnv = follow(midsEnv, (m / peakM).coerceIn(0f, 1f))
+            highsEnv = follow(highsEnv, (h / peakH).coerceIn(0f, 1f))
         }
     }
+
+    // The song's shape, measured once and remembered; the next song is measured ahead of time.
+    val wave by produceState<Wave?>(null, track.key) { value = WaveStore.get(context, track) }
+    LaunchedEffect(upNext?.key) { upNext?.let { WaveStore.get(context, it) } }
 
     // Little heart burst: always when you ♥ a song, sometimes when a favourite starts.
     val pop = remember { Animatable(1f) }
@@ -416,7 +434,23 @@ fun NowPlaying(
             }
             Spacer(Modifier.height(24.dp))
 
-            Slider(
+            val shape = wave
+            if (shape != null) {
+                WaveSeek(
+                    wave = shape,
+                    progress = if (dragging) dragValue else frac,
+                    pulse = pulse,
+                    onScrub = {
+                        dragging = true
+                        dragValue = it
+                    },
+                    onSeek = {
+                        onSeek((it * durationMs).toLong())
+                        dragValue = it
+                        dragging = false
+                    },
+                )
+            } else Slider(
                 value = if (dragging) dragValue else frac,
                 onValueChange = {
                     dragging = true
@@ -438,8 +472,12 @@ fun NowPlaying(
                 Text(formatTime(durationMs), color = Mist, style = MaterialTheme.typography.labelMedium)
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
 
+            Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+            if (animations) {
+                LiveWaves(waveTime, bassEnv, midsEnv, highsEnv, Modifier.matchParentSize())
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -478,7 +516,8 @@ fun NowPlaying(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            }
+            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier
                     .fillMaxWidth()
