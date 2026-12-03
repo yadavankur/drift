@@ -63,10 +63,10 @@ class Screens {
                 Header(count = 1284, folderLabel = "Music", onFolders = {}, plainShuffle = false, onTogglePlain = {})
                 SearchField("") {}
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Playlists", false) {}
                     Pill("Recent", true) {}
                     Pill(null, false, icon = Icons.Rounded.Favorite) {}
                     Pill("Popular", false) {}
-                    Pill("A–Z", false) {}
                 }
                 Box(Modifier.weight(1f)) {
                     TrackList(tracks, grouped = true, currentId = "3", isPlaying = true, onPlay = {}, onMenu = {})
@@ -111,10 +111,10 @@ class Screens {
             Column(Modifier.fillMaxSize().background(Ink)) {
                 Header(count = 1284, folderLabel = "Music", onFolders = {}, plainShuffle = false, onTogglePlain = {})
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Playlists", true) {}
                     Pill("Recent", false) {}
                     Pill(null, false, icon = Icons.Rounded.Favorite) {}
                     Pill("Popular", false) {}
-                    Pill("Playlists", true) {}
                 }
                 Box(Modifier.weight(1f)) {
                     PlaylistList(mine, autos, countOf = { if (it.isSearch) 23 else it.entries.size }, onOpen = {}, onEdit = {}, onNew = {})

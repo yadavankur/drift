@@ -141,6 +141,7 @@ fun bucketFor(addedSec: Long, nowSec: Long): String {
         days < 7 -> "This week"
         days < 14 -> "Last week"
         days < 31 -> "This month"
+        days < 92 -> "This quarter"
         days < 365 -> "This year"
         else -> "Older"
     }

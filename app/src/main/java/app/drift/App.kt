@@ -55,6 +55,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -104,7 +105,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-enum class Tab { Recent, Fav, Popular, AZ, Playlists }
+enum class Tab { Playlists, Recent, Fav, Popular }
 
 /** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
 data class MenuTarget(val track: Track, val playlistId: String?)
@@ -248,7 +249,8 @@ fun DriftApp(controller: MediaController?) {
         when (tab) {
             Tab.Recent -> f.sortedByDescending { it.addedSec }
             Tab.Fav -> f.filter { it.key in favKeys }
-            Tab.Popular -> f.sortedByDescending { Scores.earned(it.key, it.key in favKeys, it.key in listKeys) }
+            Tab.Popular -> f.filter { Scores.baseOf(it.key) > 1.0001 }
+                .sortedWith(compareByDescending<Track> { Scores.baseOf(it.key) }.thenByDescending { PlayStats.totalPlays(it.key) })
             else -> f
         }
     }
@@ -278,6 +280,11 @@ fun DriftApp(controller: MediaController?) {
     val sparkleAt = remember(tracks, scoreVersion, favKeys, listKeys) {
         val earned = tracks.map { Scores.earned(it.key, it.key in favKeys, it.key in listKeys) }.sortedDescending()
         if (earned.isEmpty()) Double.MAX_VALUE else maxOf(1.0001, earned[(earned.size / 20).coerceAtMost(earned.size - 1)])
+    }
+
+    val searchCount = remember(tracks, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) 0 else tracks.count { it.search.contains(q) }
     }
 
     fun trackForKey(k: String): Track? = byKey[k] ?: k.toLongOrNull()?.let { byLongId[it] }
@@ -390,7 +397,7 @@ fun DriftApp(controller: MediaController?) {
             )
             if (tab != Tab.Playlists) {
                 SearchField(query) { query = it }
-                if (query.trim().length >= 3) {
+                if (query.trim().length >= 3 && searchCount > 0) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -401,7 +408,7 @@ fun DriftApp(controller: MediaController?) {
                         Icon(Icons.Rounded.Search, contentDescription = null, tint = Foam, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "Save \"${query.trim()}\" as a playlist · ${visible.size} tracks",
+                            "Save \"${query.trim()}\" as a playlist · $searchCount tracks",
                             color = Foam,
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
@@ -416,11 +423,10 @@ fun DriftApp(controller: MediaController?) {
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Pill("Playlists", tab == Tab.Playlists) { tab = Tab.Playlists }
                 Pill("Recent", tab == Tab.Recent) { tab = Tab.Recent }
                 Pill(null, tab == Tab.Fav, icon = Icons.Rounded.Favorite) { tab = Tab.Fav }
                 Pill("Popular", tab == Tab.Popular) { tab = Tab.Popular }
-                Pill("A–Z", tab == Tab.AZ) { tab = Tab.AZ }
-                Pill("Playlists", tab == Tab.Playlists) { tab = Tab.Playlists }
             }
             Box(Modifier.weight(1f)) {
                 val openAuto = openPlaylist?.let { id -> autos.firstOrNull { it.id == id } }
@@ -486,6 +492,18 @@ fun DriftApp(controller: MediaController?) {
                     tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No music in this folder", color = Mist)
                     }
+                    query.isNotBlank() && visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
+                            Text("Nothing here matches \"${query.trim()}\".", color = Mist)
+                            TextButton(onClick = { query = "" }) {
+                                Text("Clear search", color = Coral, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    tab == Tab.Popular && visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Songs you finish more often than you skip show up here.", color = Mist,
+                            modifier = Modifier.padding(32.dp))
+                    }
                     tab == Tab.Fav && visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No favourites yet. Tap ♥ on Now Playing or in a song's ⋮ menu.", color = Mist,
                             modifier = Modifier.padding(32.dp))
@@ -527,14 +545,22 @@ fun DriftApp(controller: MediaController?) {
             Spacer(Modifier.navigationBarsPadding())
         }
 
-        if (tab != Tab.Playlists) {
+        // Shuffle what you're looking at: the open playlist, or the current tab (and search).
+        val openList: List<Track>? = if (tab == Tab.Playlists) {
+            openPlaylist?.let { id ->
+                autos.firstOrNull { it.id == id }?.tracks
+                    ?: store.get(id)?.let { store.resolve(it, byLongId, byKey, tracks) }
+            }
+        } else null
+        if (tab != Tab.Playlists || openList != null) {
             ShuffleFab(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 20.dp, bottom = if (current != null || showResume) 100.dp else 24.dp)
             ) {
-                if (visible.isNotEmpty()) playFrom(visible, visible.indices.random(), shuffle = true)
+                val list = openList ?: visible
+                if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true)
             }
         }
 
@@ -843,6 +869,13 @@ internal fun SearchField(query: String, onChange: (String) -> Unit) {
         singleLine = true,
         placeholder = { Text("Search your music", color = Mist) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Mist) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onChange("") }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = Mist)
+                }
+            }
+        },
         shape = RoundedCornerShape(16.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Deep,
