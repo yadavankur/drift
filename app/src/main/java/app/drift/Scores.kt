@@ -23,6 +23,8 @@ data class Rules(
     val rareMinSkips: Int = 3,
     val rareRatio: Double = 2.0,         // skips must be at least this many times the finishes
     val plain: Boolean = false,
+    val fades: Boolean = true,           // sweet fades: skip silences, trim quiet endings, soft "next"
+    val maxFadeSec: Double = 8.0,        // never cut more than this off the end of a song
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("finishBoost", finishBoost).put("skipPenalty", skipPenalty).put("limit", limit)
@@ -30,6 +32,7 @@ data class Rules(
         .put("favMul", favMul).put("playlistMul", playlistMul).put("nudgeStep", nudgeStep)
         .put("luckyPerDay", luckyPerDay).put("rareMinSkips", rareMinSkips).put("rareRatio", rareRatio)
         .put("plain", plain)
+        .put("fades", fades).put("maxFadeSec", maxFadeSec)
 
     companion object {
         val Balanced = Rules()
@@ -50,6 +53,8 @@ data class Rules(
             rareMinSkips = o.optInt("rareMinSkips", d.rareMinSkips),
             rareRatio = o.optDouble("rareRatio", d.rareRatio),
             plain = o.optBoolean("plain", d.plain),
+            fades = o.optBoolean("fades", d.fades),
+            maxFadeSec = o.optDouble("maxFadeSec", d.maxFadeSec),
         )
     }
 }
@@ -292,6 +297,7 @@ object Scores {
 /**
  * Turns what you do into score changes:
  *  - a song finishing (or looping on repeat-one) = finished;
+ *  - playing 90% or more of a song = finished, however you leave it;
  *  - pressing next before 20% = skip; pressing back is never a skip;
  *  - going back to the song you just skipped refunds that skip;
  *  - pausing, stopping, or the car turning off changes nothing.
@@ -302,6 +308,19 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
     private var firstTime = false
     private var wasLucky = false
     private var lastSkipped: String? = null
+    private var lastFrac = 0.0
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val track = object : Runnable {
+        override fun run() {
+            noteProgress()
+            if (player.isPlaying) handler.postDelayed(this, 500)
+        }
+    }
+
+    private fun noteProgress() {
+        val d = player.duration
+        if (d > 0) lastFrac = player.currentPosition.toDouble() / d
+    }
 
     private fun present() {
         val k = key ?: return
@@ -314,7 +333,12 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (key == null) key = player.currentMediaItem?.driftKey()
-        if (isPlaying) present()
+        handler.removeCallbacks(track)
+        noteProgress()
+        if (isPlaying) {
+            present()
+            handler.postDelayed(track, 500)
+        }
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -322,10 +346,12 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
         val prev = presentedKey
         val newKey = mediaItem?.driftKey()
         var skippedNow: String? = null
+        val leftAt = if (nav != Nav.NONE) fraction else lastFrac
         if (prev != null) {
             when {
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ->
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
+                    leftAt >= 0.9 ->
                     Scores.finished(prev, wasLucky, firstTime)
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && nav == Nav.NEXT && fraction < 0.2 -> {
                     Scores.skipped(prev)
@@ -339,6 +365,7 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
         presentedKey = null
         firstTime = false
         wasLucky = false
+        lastFrac = 0.0
         if (player.isPlaying) present()
     }
 }

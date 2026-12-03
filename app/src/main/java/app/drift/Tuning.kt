@@ -233,6 +233,22 @@ fun TuningScreen(
                 onChange(rules.copy(rareRatio = it.toDouble()))
             }
 
+            Section("Transitions")
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sweet fades", color = TextHi)
+                    Text("Skip silences between songs, trim quiet endings, and fade softly when you press next.",
+                        color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = rules.fades,
+                    onCheckedChange = { onChange(rules.copy(fades = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                )
+            }
+            Dial("Trim quiet endings by up to", "${rules.maxFadeSec.roundToInt()} s", rules.maxFadeSec.toFloat(), 2f..20f, 1f,
+                "The most Drift will ever cut off the end of a song") { onChange(rules.copy(maxFadeSec = it.toDouble())) }
+
             Section("Or…")
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

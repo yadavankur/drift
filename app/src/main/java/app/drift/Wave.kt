@@ -41,16 +41,28 @@ val BandColors = listOf(Coral, Amber, Foam)
  * A song's shape: [level] is loudness per column (0..1), [dom] says which band
  * stands out most there (0 bass, 1 mids, 2 highs) compared with the rest of the song.
  */
-class Wave(val level: FloatArray, val dom: ByteArray) {
-    fun bytes(): ByteArray = ByteArray(level.size * 2).also { b ->
+class Wave(
+    val level: FloatArray,
+    val dom: ByteArray,
+    /** Where the music actually starts (ms), after any silence. */
+    val introMs: Int = 0,
+    /** Where the ending turns quiet for good (ms), or -1 if it doesn't. */
+    val quietMs: Int = -1,
+) {
+    fun bytes(): ByteArray {
+        val n = level.size
+        val b = ByteArray(n * 2 + 8)
         level.forEachIndexed { i, v -> b[i] = (v * 255).roundToInt().coerceIn(0, 255).toByte() }
-        dom.copyInto(b, level.size)
+        dom.copyInto(b, n)
+        java.nio.ByteBuffer.wrap(b, n * 2, 8).putInt(introMs).putInt(quietMs)
+        return b
     }
 
     companion object {
         fun read(b: ByteArray): Wave {
-            val n = b.size / 2
-            return Wave(FloatArray(n) { (b[it].toInt() and 0xFF) / 255f }, b.copyOfRange(n, 2 * n))
+            val n = (b.size - 8) / 2
+            val tail = java.nio.ByteBuffer.wrap(b, n * 2, 8)
+            return Wave(FloatArray(n) { (b[it].toInt() and 0xFF) / 255f }, b.copyOfRange(n, 2 * n), tail.int, tail.int)
         }
     }
 }
@@ -69,7 +81,7 @@ object WaveStore {
 
     private fun file(context: Context, key: String): File {
         val dir = File(context.cacheDir, "waves").apply { mkdirs() }
-        return File(dir, "w1_" + Integer.toHexString(key.hashCode()) + ".bin")
+        return File(dir, "w2_" + Integer.toHexString(key.hashCode()) + ".bin")
     }
 
     suspend fun get(context: Context, t: Track): Wave? = withContext(Dispatchers.Default) {
@@ -111,6 +123,10 @@ object WaveStore {
             var lpLow = 0.0
             var lpHigh = 0.0
             val acc = Array(3) { DoubleArray(COLS) }
+            // A finer loudness trace (every 50 ms) for finding silent starts and quiet endings.
+            val fineN = (durUs / 50_000 + 1).toInt().coerceAtMost(40_000)
+            val fine = DoubleArray(fineN)
+            val fineCount = IntArray(fineN)
             val count = IntArray(COLS)
 
             val info = MediaCodec.BufferInfo()
@@ -165,6 +181,9 @@ object WaveStore {
                             acc[1][col] += mid * mid
                             acc[2][col] += high * high
                             count[col]++
+                            val fb = (tUs / 50_000).toInt().coerceIn(0, fineN - 1)
+                            fine[fb] += x * x
+                            fineCount[fb]++
                             tUs += frameUs
                         }
                     }
@@ -177,7 +196,18 @@ object WaveStore {
             val loud = DoubleArray(COLS) { i -> sqrt(rms[0][i] * rms[0][i] + rms[1][i] * rms[1][i] + rms[2][i] * rms[2][i]) }
             val maxLoud = loud.maxOrNull()?.takeIf { it > 0 } ?: return null
             val mean = DoubleArray(3) { band -> rms[band].average().takeIf { it > 0 } ?: 1.0 }
+            val trace = DoubleArray(fineN) { if (fineCount[it] > 0) sqrt(fine[it] / fineCount[it]) else 0.0 }
+            val body = trace.filter { it > 0 }.sorted().let { if (it.isEmpty()) 0.0 else it[(it.size * 3) / 4] }
+            // Music starts at the first moment above near-silence (only counted if it's a real gap, max 10 s).
+            val startAt = maxOf(0.003, body * 0.03)
+            val firstLoud = trace.indexOfFirst { it >= startAt }
+            val introMs = if (firstLoud in 6..200) firstLoud * 50 else 0
+            // The ending is "quiet" after the last moment within 20 dB of the song's usual loudness.
+            val lastLoud = trace.indexOfLast { it >= body * 0.1 }
+            val quietMs = if (lastLoud >= 0 && (fineN - 1 - lastLoud) * 50 >= 1000) (lastLoud + 1) * 50 else -1
             return Wave(
+                introMs = introMs,
+                quietMs = quietMs,
                 level = FloatArray(COLS) { (loud[it] / maxLoud).toFloat() },
                 dom = ByteArray(COLS) { i ->
                     val r = DoubleArray(3) { band -> rms[band][i] / mean[band] }

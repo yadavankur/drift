@@ -27,6 +27,7 @@ Most music players shuffle at random. Drift pays attention instead. Songs you pl
 - **Favourites and playlists that stay put.** Moving or rescanning your music won't break them.
 - **Playlists made for you.** Recently added, your most played, your listening history, and songs you keep skipping (in case you want to clear them out).
 - **Saved searches.** Search for something like "OST" and save it as a playlist that keeps itself up to date.
+- **Sweet fades.** No dead air between songs: silences are skipped, quiet endings fade gently into the next song, and skipping fades instead of cutting.
 - **A queue you can trust.** "Up next" shows exactly what's coming, even on shuffle.
 - **Android Auto.** Browse your music, playlists and folders from the car, with album art and voice control.
 - **Easy on the eyes.** A dark design, real album art where your songs have it, and a soft glow that moves with the music. Animations can be switched off.
@@ -77,7 +78,7 @@ Every song has a weight. Shuffle puts the whole queue in order using those weigh
 
 Drift remembers what happened to each song (finishes, early skips, your nudges, and how many plays ago it last came up) and works its weight out fresh, so changing a setting re-scores your whole history at once.
 
-- **Listening:** each finish makes a song 10% more likely, each skip in the first 20% makes it 10% less likely. It can't go beyond 5× either way. Going back to a song you just skipped undoes the skip. Pausing or switching the car off never counts against a song.
+- **Listening:** each finish (90% or more played) makes a song 10% more likely, each skip in the first 20% makes it 10% less likely. It can't go beyond 5× either way. Going back to a song you just skipped undoes the skip. Pausing or switching the car off never counts against a song.
 - **Missed you:** the longer since a song last came up, the more likely it gets. It doubles once you've heard a whole library's worth of songs since, and tops out at 2.5×. So it scales with your library and with how much you listen, not with the calendar.
 - **Favourite:** ×3. **In one of your playlists:** ×1.5. **Your nudges:** +/− on any song, 25% each.
 - **Lucky picks:** now and then, a song you enjoyed the first time it came up gets moved near the top of the next day's shuffle.

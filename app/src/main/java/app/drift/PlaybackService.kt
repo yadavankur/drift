@@ -142,6 +142,7 @@ class PlaybackService : MediaLibraryService() {
         )
         exo.addListener(PlayTracker(exo))
         exo.addListener(ScoreTracker(player))
+        SweetFades(this, exo)
 
         val callback = object : MediaLibrarySession.Callback {
             override fun onConnect(
@@ -450,7 +451,33 @@ class LoopAwarePlayer(
         super.seekTo(mediaItemIndex, positionMs)
     }
 
+    private val fadeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var fadingOut = false
+
+    private fun nextNow() = super.seekToNext()
+
     override fun seekToNext() {
+        // Sweet fades: a soft half-second fade instead of a hard cut (the volume comes back on the next song).
+        if (Scores.rules.fades && isPlaying && currentPosition > 1000 && hasNextMediaItem() && !fadingOut) {
+            mark(Nav.NEXT)
+            exitLoopOne()
+            fadingOut = true
+            val v0 = exo.volume
+            val start = android.os.SystemClock.uptimeMillis()
+            fadeHandler.post(object : Runnable {
+                override fun run() {
+                    val f = ((android.os.SystemClock.uptimeMillis() - start) / 500f).coerceIn(0f, 1f)
+                    exo.volume = v0 * (1 - f)
+                    if (f >= 1f) {
+                        fadingOut = false
+                        nextNow()
+                    } else {
+                        fadeHandler.postDelayed(this, 25)
+                    }
+                }
+            })
+            return
+        }
         mark(Nav.NEXT)
         exitLoopOne()
         super.seekToNext()
