@@ -186,7 +186,7 @@
   .rv.in { opacity: 1; transform: none; }
   .rv.d1 { transition-delay: .12s } .rv.d2 { transition-delay: .24s }
   .chart .fill { animation: none; transform: scaleX(0); transition: transform 1.4s cubic-bezier(.2,.8,.2,1) .25s; }
-  .chart.in .fill { transform: scaleX(1); }
+  .chart.in .fill, .in .chart .fill { transform: scaleX(1); }
   /* spotlight cards */
   .card { position: relative; overflow: hidden; transition: border-color .3s, transform .3s; }
   .card::before { content:""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
