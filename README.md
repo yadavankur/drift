@@ -1,105 +1,96 @@
 <h1 align="center">drift</h1>
 
 <p align="center">
-  <strong>The local music player whose shuffle learns from you.</strong><br />
-  Your files, on your phone. No streaming, no account, no cloud.
+  <strong>A music player for the songs already on your phone, with a shuffle that gets to know you.</strong><br />
+  No streaming, no account, nothing leaves your phone.
 </p>
 
 <p align="center">
-  <a href="https://github.com/yadavankur/drift/actions/workflows/build.yml"><img src="https://github.com/yadavankur/drift/actions/workflows/build.yml/badge.svg" alt="Build APK" /></a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0 and up" />
-  <img src="https://img.shields.io/badge/Android_Auto-supported-FF7A45" alt="Android Auto supported" />
-  <img src="https://img.shields.io/badge/Kotlin-Compose_%2B_Media3-6FE3D0?logo=kotlin&logoColor=white" alt="Kotlin, Jetpack Compose and Media3" />
-</p>
-
-<p align="center">
-  <a href="#what-it-does">What it does</a> ·
-  <a href="#how-the-shuffle-learns">How the shuffle learns</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#android-auto">Android Auto</a> ·
-  <a href="#inside-the-code">Inside the code</a>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/library.png" width="250" alt="Library: Recent tab grouped by week, with mini player and shuffle button" />
+  <img src="docs/screenshots/library.png" width="250" alt="Your library, newest songs first" />
   &nbsp;
-  <img src="docs/screenshots/nowplaying.png" width="250" alt="Now playing: cover, seek bar, shuffle, repeat and Up next" />
+  <img src="docs/screenshots/nowplaying.png" width="250" alt="Now playing" />
   &nbsp;
-  <img src="docs/screenshots/playlists.png" width="250" alt="Playlists: Made for you and your own playlists" />
+  <img src="docs/screenshots/playlists.png" width="250" alt="Playlists" />
 </p>
 
-<p align="center"><sub>Rendered from the app's real screens with an invented demo library (<code>app/src/test/.../Screens.kt</code>). Re-render with the <b>Screenshots</b> workflow.</sub></p>
+<p align="center"><sub>Screenshots use a made-up library.</sub></p>
 
 ---
 
-## What it does
+## Why drift?
 
-| | |
-|---|---|
-| 🎵 **Your library** | Plays the music already on your phone. Pick a base folder (e.g. `Music/`) and everything (lists, search, car) stays inside it. Messy filenames are cleaned up for display. |
-| 🧠 **Learning shuffle** | Finishes, early skips, favourites, playlists and how long a song has been neglected all shape what comes next. [Details below.](#how-the-shuffle-learns) |
-| ⏭️ **A real queue** | Shuffle reorders the actual queue, so *Up next* (phone and car) shows the true play order. Back restarts after 5 s, goes to the previous song before that. Skipping leaves repeat-one. ±10 s on the lock screen. |
-| 💾 **Playlists that stick** | Your own playlists, ♥ Favourites and saved searches. Songs are remembered by filename + length, so rescans don't break them. |
-| ✨ **Made for you** | Recently added · Most played (3+ plays in 30 days) · History (last 50) · Rarely enjoyed (songs you keep skipping: delete candidates). |
-| 🚗 **Android Auto** | For you / Playlists / Recent / Folders tabs, album art and folder collages, ♥, shuffle, repeat and ±10 s buttons, voice and search. |
-| 🌙 **Dark by design** | Embedded album art where it exists, generated colour tiles where it doesn't. |
+Most music players shuffle at random. Drift pays attention instead. Songs you play to the end come up more often, songs you keep skipping fade into the background, and songs you haven't heard in a while slowly work their way back. There's nothing to set up or rate. Just listen.
 
-Tabs on the phone: **Recent · ♥ · Popular · A–Z · Playlists**. Popular ranks songs by what they've *earned* (base score + ♥ + playlist), not by neglect.
+## What you get
 
-## How the shuffle learns
+- **A shuffle that learns.** The more you listen, the more it plays what you actually like.
+- **Favourites and playlists that stay put.** Moving or rescanning your music won't break them.
+- **Playlists made for you.** Recently added, your most played, your listening history, and songs you keep skipping (in case you want to clear them out).
+- **Saved searches.** Search for something like "OST" and save it as a playlist that keeps itself up to date.
+- **A queue you can trust.** "Up next" shows exactly what's coming, even on shuffle.
+- **Android Auto.** Browse your music, playlists and folders from the car, with album art and voice control.
+- **Easy on the eyes.** A dark design, real album art where your songs have it, and a soft glow that moves with the music. Animations can be switched off.
+- **Tidy titles.** Messy file names like `what_s_up_official_video.mp3` show up as "What's Up".
 
-Every song has a **weight**. Shuffle orders the whole queue by weight. Heavier songs tend to come first, nothing repeats in a pass.
+## Getting it
 
-```
-weight = base + not-played bonus + ♥ + playlist
-```
+Drift isn't on the Play Store. Each update is built automatically on GitHub:
 
-| Part | Rule |
-|---|---|
-| **Base** | Starts at **1.0**, stays within **0.1–1.9**. Played to the end: **+0.1**. Next pressed before 20%: **−0.1**. |
-| **Skips are forward-only** | Back is never a skip. Going straight back to a song you just skipped refunds its −0.1. Pausing, stopping or the car switching off changes nothing. Repeat-one counts every loop. |
-| **Not-played bonus** | **+0.01 per Drift day** since the song last came up (played *or* skipped), capped at **+1.5** after 150 days. A genuine second chance for songs you've drifted away from. |
-| **♥ Favourite** | **+4** |
-| **In any of your playlists** | **+1** (once, however many playlists) |
-| **Lucky picks** | Each day, up to 2 songs you finished on their first play (or first play in 150 days) are slotted into the **top 10** of the next day's first shuffle. Finish it again: **+0.2** instead of +0.1. |
+1. Open the latest [**Build APK**](https://github.com/yadavankur/drift/actions/workflows/build.yml) run.
+2. Download **drift-apk**, unzip it and open the file to install.
+3. New versions install over the old one. Your playlists and listening history are kept.
 
-A *Drift day* is a calendar date on which Drift played something, so a holiday away from the app doesn't inflate anything.
+## Using it in the car
 
-To see it working: **⋮ → Information** on any song shows its weight and breakdown (e.g. `5.42 = base 1.30 + not played +0.12 + ♥ +4`), plays, finishes and skips, and when it last played. Prefer pure randomness? **⋮ → Plain random shuffle**.
+Android Auto hides apps that don't come from the Play Store, so you need to allow it once:
 
-Everything is stored in small JSON files in the app's private storage. Nothing leaves the phone.
+1. On your phone, go to **Settings → Android Auto** and tap **Version** about 10 times until developer settings are unlocked.
+2. Open the **⋮** menu → **Developer settings** and turn on **Unknown sources**.
+3. Make sure Drift is ticked under **Customise launcher**.
 
-## Install
+Browsing in the car never interrupts what's playing. Pick **Shuffle all** at the top of any list, or tap a song to play from there.
 
-There are no store releases. Every push to `main` builds a signed APK:
+## Little things worth knowing
 
-1. Open the latest [**Build APK** run](https://github.com/yadavankur/drift/actions/workflows/build.yml).
-2. Download the **`drift-apk`** artifact (a small release build), unzip, and install it.
-3. Builds share one signing key, so each new APK installs over the last one and keeps your playlists and scores.
+- Swipe the album art left or right to skip.
+- Long-press a song title to copy it.
+- Pressing back within the first few seconds goes to the previous song. After that it restarts the current one.
+- **⋮** on any song shows its details, including how much the shuffle currently likes it.
+- Double-tap the **drift** logo for a surprise.
 
-To build it yourself: open the project in Android Studio (JDK 17) and run `app`, or run `gradle assembleRelease`.
+---
 
-## Android Auto
+<details>
+<summary><strong>For the curious: how the shuffle decides</strong></summary>
 
-Sideloaded apps are hidden in Android Auto until you allow them (one-off):
+<br />
 
-1. On the phone: **Settings → Android Auto**, scroll to the bottom, tap **Version** ~10 times and allow developer settings.
-2. **⋮ → Developer settings → Unknown sources:** on.
-3. **Customise launcher:** make sure Drift is ticked.
+Every song has a weight. Shuffle puts the whole queue in order using those weights, so heavier songs tend to come earlier. Every song still plays once per shuffle.
 
-In the car, opening a list never interrupts what's playing. Each list starts with **Shuffle all**, and tapping a song plays the list in order from there.
+- **Listening:** starts at 1.0. Playing a song to the end nudges it up (+0.1). Skipping in the first 20% nudges it down (−0.1). It never goes below 0.1 or above 1.9. Going back to a song you just skipped undoes the skip. Pausing or switching the car off never counts against a song.
+- **Missed you:** a song you haven't heard gains a little each day you use Drift (+0.01), up to +1.5 after about five months.
+- **Favourite:** +4. **In one of your playlists:** +1.
+- **Lucky picks:** now and then, a song you enjoyed the first time it came up gets moved near the top of the next day's shuffle.
 
-## Inside the code
+Prefer pure randomness? Choose **⋮ → Plain random shuffle** at the top of the app.
+
+</details>
+
+<details>
+<summary><strong>For developers</strong></summary>
+
+<br />
+
+Built with Kotlin, Jetpack Compose and Media3. Everything is stored in small files in the app's private storage.
 
 | Area | Files (`app/src/main/java/app/drift/`) |
 |---|---|
-| Screens | `App.kt` (library, tabs, queue), `NowPlaying.kt`, `PlaylistsUi.kt`, `Dialogs.kt` |
-| Playback | `PlaybackService.kt` (session, car callbacks, `LoopAwarePlayer`: real-order shuffle, smart back) |
-| Learning | `Scores.kt` (weights, skips, lucky picks), `PlayStats.kt` (20-second play counts, history) |
-| Library | `Library.kt` (MediaStore scan), `Names.kt` (title clean-up), `Playlists.kt`, `Catalog.kt` |
-| Car & art | `CarLibrary.kt` (browse tree), `ArtProvider.kt` (embedded art, collages, tiles), `Art.kt` |
-| Look | `Theme.kt`: Ink `#0B0D12` · Coral `#FF7A45` · Amber `#FFC069` · Foam `#6FE3D0` |
+| Screens | `App.kt`, `NowPlaying.kt`, `PlaylistsUi.kt`, `Dialogs.kt`, `Rewind.kt` |
+| Playback | `PlaybackService.kt` (playback, car, shuffle order, back/skip rules) |
+| Learning | `Scores.kt` (weights), `PlayStats.kt` (play counts and history) |
+| Library | `Library.kt`, `Names.kt` (title clean-up), `Playlists.kt`, `Catalog.kt` |
+| Car and art | `CarLibrary.kt`, `ArtProvider.kt`, `Art.kt` |
 
----
+Build it yourself with Android Studio (JDK 17), or run `gradle assembleRelease`. Screenshots are redrawn by the **Screenshots** workflow from `app/src/test/java/app/drift/Screens.kt`.
 
-<p align="center"><sub>drift · Kotlin · Jetpack Compose · Media3</sub></p>
+</details>
