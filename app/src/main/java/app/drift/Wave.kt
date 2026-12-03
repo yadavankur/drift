@@ -46,23 +46,30 @@ class Wave(
     val dom: ByteArray,
     /** Where the music actually starts (ms), after any silence. */
     val introMs: Int = 0,
-    /** Where the ending turns quiet for good (ms), or -1 if it doesn't. */
-    val quietMs: Int = -1,
+    /** The last moment within 20 dB of the song's usual loudness (ms), or -1. */
+    val loudEndMs: Int = -1,
+    /** How long the decoded audio is (ms). */
+    val endMs: Int = 0,
+    /** How loud the last 10 s are compared with the song's usual loudness, in tenths of a dB. */
+    val tailDb10: Int = 0,
 ) {
+    /** Where the ending turns quiet for good (ms), or -1 if it doesn't (needs at least 1 s of quiet). */
+    val quietMs: Int get() = if (loudEndMs >= 0 && endMs - loudEndMs >= 1000) loudEndMs else -1
+
     fun bytes(): ByteArray {
         val n = level.size
-        val b = ByteArray(n * 2 + 8)
+        val b = ByteArray(n * 2 + 16)
         level.forEachIndexed { i, v -> b[i] = (v * 255).roundToInt().coerceIn(0, 255).toByte() }
         dom.copyInto(b, n)
-        java.nio.ByteBuffer.wrap(b, n * 2, 8).putInt(introMs).putInt(quietMs)
+        java.nio.ByteBuffer.wrap(b, n * 2, 16).putInt(introMs).putInt(loudEndMs).putInt(endMs).putInt(tailDb10)
         return b
     }
 
     companion object {
         fun read(b: ByteArray): Wave {
-            val n = (b.size - 8) / 2
-            val tail = java.nio.ByteBuffer.wrap(b, n * 2, 8)
-            return Wave(FloatArray(n) { (b[it].toInt() and 0xFF) / 255f }, b.copyOfRange(n, 2 * n), tail.int, tail.int)
+            val n = (b.size - 16) / 2
+            val t = java.nio.ByteBuffer.wrap(b, n * 2, 16)
+            return Wave(FloatArray(n) { (b[it].toInt() and 0xFF) / 255f }, b.copyOfRange(n, 2 * n), t.int, t.int, t.int, t.int)
         }
     }
 }
@@ -81,7 +88,7 @@ object WaveStore {
 
     private fun file(context: Context, key: String): File {
         val dir = File(context.cacheDir, "waves").apply { mkdirs() }
-        return File(dir, "w2_" + Integer.toHexString(key.hashCode()) + ".bin")
+        return File(dir, "w3_" + Integer.toHexString(key.hashCode()) + ".bin")
     }
 
     suspend fun get(context: Context, t: Track): Wave? = withContext(Dispatchers.Default) {
@@ -204,10 +211,14 @@ object WaveStore {
             val introMs = if (firstLoud in 6..200) firstLoud * 50 else 0
             // The ending is "quiet" after the last moment within 20 dB of the song's usual loudness.
             val lastLoud = trace.indexOfLast { it >= body * 0.1 }
-            val quietMs = if (lastLoud >= 0 && (fineN - 1 - lastLoud) * 50 >= 1000) (lastLoud + 1) * 50 else -1
+            val tailFrom = (fineN - 200).coerceAtLeast(0)
+            val tailRms = sqrt((tailFrom until fineN).map { trace[it] * trace[it] }.average().takeIf { !it.isNaN() } ?: 0.0)
+            val tailDb = if (body > 0 && tailRms > 0) 20 * kotlin.math.log10(tailRms / body) else -99.0
             return Wave(
                 introMs = introMs,
-                quietMs = quietMs,
+                loudEndMs = if (lastLoud >= 0) (lastLoud + 1) * 50 else -1,
+                endMs = fineN * 50,
+                tailDb10 = (tailDb * 10).roundToInt().coerceIn(-990, 200),
                 level = FloatArray(COLS) { (loud[it] / maxLoud).toFloat() },
                 dom = ByteArray(COLS) { i ->
                     val r = DoubleArray(3) { band -> rms[band][i] / mean[band] }

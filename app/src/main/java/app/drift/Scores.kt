@@ -25,6 +25,7 @@ data class Rules(
     val plain: Boolean = false,
     val fades: Boolean = true,           // sweet fades: skip silences, trim quiet endings, soft "next"
     val maxFadeSec: Double = 8.0,        // never cut more than this off the end of a song
+    val overlapSec: Double = 4.0,        // how long the next song plays over a trimmed ending (0 = fade to silence)
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("finishBoost", finishBoost).put("skipPenalty", skipPenalty).put("limit", limit)
@@ -32,7 +33,7 @@ data class Rules(
         .put("favMul", favMul).put("playlistMul", playlistMul).put("nudgeStep", nudgeStep)
         .put("luckyPerDay", luckyPerDay).put("rareMinSkips", rareMinSkips).put("rareRatio", rareRatio)
         .put("plain", plain)
-        .put("fades", fades).put("maxFadeSec", maxFadeSec)
+        .put("fades", fades).put("maxFadeSec", maxFadeSec).put("overlapSec", overlapSec)
 
     companion object {
         val Balanced = Rules()
@@ -55,6 +56,7 @@ data class Rules(
             plain = o.optBoolean("plain", d.plain),
             fades = o.optBoolean("fades", d.fades),
             maxFadeSec = o.optDouble("maxFadeSec", d.maxFadeSec),
+            overlapSec = o.optDouble("overlapSec", d.overlapSec),
         )
     }
 }
@@ -303,6 +305,10 @@ object Scores {
  *  - pausing, stopping, or the car turning off changes nothing.
  */
 class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
+    companion object {
+        /** Set by sweet fades when it hands a trimmed ending over to the next song: the song counts as finished. */
+        var handoff = false
+    }
     private var key: String? = null
     private var presentedKey: String? = null
     private var firstTime = false
@@ -346,7 +352,8 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
         val prev = presentedKey
         val newKey = mediaItem?.driftKey()
         var skippedNow: String? = null
-        val leftAt = if (nav != Nav.NONE) fraction else lastFrac
+        val leftAt = if (handoff) 1.0 else if (nav != Nav.NONE) fraction else lastFrac
+        handoff = false
         if (prev != null) {
             when {
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||

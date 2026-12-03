@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -237,7 +239,7 @@ fun TuningScreen(
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Sweet fades", color = TextHi)
-                    Text("Skip silences between songs, trim quiet endings, and fade softly when you press next.",
+                    Text("Skip silences between songs, trim quiet endings into the next song, and fade softly when you press next.",
                         color = Mist, style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(
@@ -248,6 +250,31 @@ fun TuningScreen(
             }
             Dial("Trim quiet endings by up to", "${rules.maxFadeSec.roundToInt()} s", rules.maxFadeSec.toFloat(), 2f..20f, 1f,
                 "The most Drift will ever cut off the end of a song") { onChange(rules.copy(maxFadeSec = it.toDouble())) }
+            Dial("Overlap the next song by", if (rules.overlapSec < 0.5) "off" else "${rules.overlapSec.roundToInt()} s",
+                rules.overlapSec.toFloat(), 0f..8f, 1f,
+                "When an ending gets trimmed, the next song starts underneath it. Off fades to silence first.") {
+                onChange(rules.copy(overlapSec = it.toDouble()))
+            }
+
+            Section("Fade log")
+            val context = LocalContext.current
+            val log = remember { FadeLog.entries(context) }
+            if (log.isEmpty()) {
+                Text("Play a few songs and the last three decisions show up here.", color = Mist,
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                log.forEach { e ->
+                    Text(e, color = TextHi, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(vertical = 6.dp))
+                }
+                TextButton(onClick = {
+                    val ver = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+                    val text = "Drift $ver fade log\n\n" + log.joinToString("\n\n")
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                        .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    context.startActivity(android.content.Intent.createChooser(send, "Share fade log"))
+                }) { Text("Share", color = Coral) }
+            }
 
             Section("Or…")
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
