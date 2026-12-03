@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -36,6 +38,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -70,6 +74,7 @@ fun TrackMenu(
     onInfo: () -> Unit,
     onRemoveFromPlaylist: () -> Unit,
     onDelete: () -> Unit,
+    onRename: () -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
@@ -91,6 +96,7 @@ fun TrackMenu(
                 tint = if (isFavourite) Coral else TextHi,
             ) { onFavourite(); onDismiss() }
             MenuItem(Icons.Rounded.Info, "Information") { onDismiss(); onInfo() }
+            MenuItem(Icons.Rounded.Edit, "Rename file…") { onDismiss(); onRename() }
             if (fromPlaylist != null) {
                 MenuItem(Icons.Rounded.RemoveCircleOutline, "Remove from ${fromPlaylist.name}") {
                     onRemoveFromPlaylist(); onDismiss()
@@ -173,6 +179,7 @@ fun NameDialog(
     confirmLabel: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    placeholder: String = "Playlist name",
 ) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -184,7 +191,7 @@ fun NameDialog(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                placeholder = { Text("Playlist name", color = Mist) },
+                placeholder = { Text(placeholder, color = Mist) },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Ink,
                     unfocusedContainerColor = Ink,
@@ -387,4 +394,64 @@ fun QueueSheet(
             }
         }
     }
+}
+
+
+@Composable
+fun SaveSearchDialog(
+    query: String,
+    countFor: (Boolean) -> Int,
+    onSave: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(query) }
+    var whole by remember { mutableStateOf(false) }
+    val count = countFor(whole)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("Save search as playlist", color = TextHi) },
+        text = {
+            Column {
+                TextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    placeholder = { Text("Playlist name", color = Mist) },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Ink,
+                        unfocusedContainerColor = Ink,
+                        cursorColor = Coral,
+                        focusedIndicatorColor = Coral,
+                        focusedTextColor = TextHi,
+                        unfocusedTextColor = TextHi,
+                    ),
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Whole word only", color = TextHi)
+                        Text(
+                            "\"$query\" won't match inside other words",
+                            color = Mist,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(
+                        checked = whole,
+                        onCheckedChange = { whole = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(if (count == 1) "1 track matches" else "$count tracks match", color = Foam)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name, whole) }, enabled = name.isNotBlank()) {
+                Text("Save", color = if (name.isNotBlank()) Coral else Mist, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
+    )
 }

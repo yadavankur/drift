@@ -15,6 +15,7 @@ object Names {
             "official audio|lyrical video|lyric video|lyrics|new video|hd|4k)\\b",
         RegexOption.IGNORE_CASE,
     )
+    private val titleWord = Regex("(^|[\\s(\\[\"/·-])([a-z][^\\s()\\[\\]/·-]*)")
     private val dots = Regex("(\\s*·\\s*)+")
 
     fun clean(raw: String): String {
@@ -30,9 +31,12 @@ object Names {
         t = t.replace(dots, " · ")
         t = t.trim { it == ' ' || it == '-' || it == '·' || it == ':' || it == '|' }
         t = t.ifBlank { raw }
-        // Capitalise the first English letter (display only; files aren't renamed).
-        val i = t.indexOfFirst { it.isLetter() }
-        if (i >= 0 && t[i] in 'a'..'z') t = t.substring(0, i) + t[i].uppercaseChar() + t.substring(i + 1)
-        return t
+        // Title Case for display (files aren't renamed). Words that already carry
+        // their own capitals, like "iPhone", are left alone.
+        return titleWord.replace(t) { m ->
+            val word = m.groupValues[2]
+            if (word.drop(1).any { it.isUpperCase() }) m.value
+            else m.groupValues[1] + word.replaceFirstChar { it.uppercaseChar() }
+        }
     }
 }

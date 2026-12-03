@@ -47,6 +47,19 @@ object PlayStats {
 
     fun totalPlays(key: String): Int = total[key] ?: 0
 
+    /** When this song last played (20 s or more), if within the last 30 days. */
+    fun lastPlayedAt(key: String): Long? = recent[key]?.maxOrNull()
+
+    /** A file was renamed: carry its plays and history to the new fingerprint. */
+    fun renameKey(old: String, new: String) {
+        total.remove(old)?.let { total[new] = (total[new] ?: 0) + it }
+        recent.remove(old)?.let { recent[new] = it }
+        val i = history.indexOf(old)
+        if (i >= 0) history[i] = new
+        save()
+        version.intValue++
+    }
+
     /** Keys played 3+ times in the last 30 days, most played first. */
     fun mostPlayedMonth(): List<Pair<String, Int>> {
         prune(System.currentTimeMillis())

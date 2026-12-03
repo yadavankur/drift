@@ -79,6 +79,15 @@ object Scores {
     fun mostFinished(): Pair<String, Int>? = fin.maxByOrNull { it.value }?.toPair()
     fun mostSkipped(): Pair<String, Int>? = skips.maxByOrNull { it.value }?.toPair()
 
+    /** A file was renamed: carry its whole scoring history to the new fingerprint. */
+    fun renameKey(old: String, new: String) {
+        fun <V> move(m: HashMap<String, V>) { m.remove(old)?.let { m[new] = it } }
+        move(base); move(last); move(seen); move(fin); move(skips)
+        if (candidates.remove(old)) candidates.add(new)
+        if (lucky.remove(old)) lucky.add(new)
+        changed()
+    }
+
     fun isLucky(k: String) = k in lucky
     fun luckyKeys(): Set<String> = lucky.toSet()
     fun finishes(k: String) = fin[k] ?: 0

@@ -3,6 +3,7 @@ package app.drift
 import android.Manifest
 import android.app.Activity
 import android.app.RecoverableSecurityException
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -185,6 +186,8 @@ fun DriftApp(controller: MediaController?) {
     var editPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var infoFor by remember { mutableStateOf<Track?>(null) }
     var showFolders by remember { mutableStateOf(false) }
+    var renameFor by remember { mutableStateOf<Track?>(null) }
+    var pendingRename by remember { mutableStateOf<Pair<Track, String>?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf<String?>(null) }
     var queueVersion by remember { mutableIntStateOf(0) }
@@ -359,6 +362,70 @@ fun DriftApp(controller: MediaController?) {
     }
 
     // Reread on every reconnect: the player saves this the moment a song changes or pauses.
+    // ---- Rename the actual file, carrying scores, plays and playlists across ----
+    fun applyRename(t: Track, newBase: String) {
+        val ext = t.fileName.substringAfterLast('.', "").let { if (it.isEmpty() || it == t.fileName) "" else ".$it" }
+        val newFile = newBase.trim() + ext
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, newFile)
+            put(MediaStore.Audio.Media.TITLE, newBase.trim())
+        }
+        if (context.contentResolver.update(t.uri, values, null, null) > 0) {
+            val newKey = "${newFile.lowercase()}|${t.durationMs / 1000}"
+            Scores.renameKey(t.key, newKey)
+            PlayStats.renameKey(t.key, newKey)
+            store.renameKey(t.key, newKey)
+            KeyAliases.add(t.key, newKey)
+            Catalog.invalidate()
+            scanKey++
+            toast("Renamed to $newFile")
+        } else {
+            toast("Couldn't rename this file")
+        }
+    }
+
+    val writeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val p = pendingRename
+        pendingRename = null
+        if (result.resultCode == Activity.RESULT_OK && p != null) {
+            runCatching { applyRename(p.first, p.second) }.onFailure { toast("Couldn't rename this file") }
+        }
+    }
+
+    fun requestRename(t: Track, newBase: String) {
+        val base = newBase.trim()
+        val ext = t.fileName.substringAfterLast('.', "").let { if (it.isEmpty() || it == t.fileName) "" else ".$it" }
+        val newFile = base + ext
+        when {
+            base.isEmpty() -> { toast("Name can't be empty"); return }
+            base.contains('/') -> { toast("Name can't contain /"); return }
+            newFile == t.fileName -> return
+            allTracks.any { it.id != t.id && it.folder.equals(t.folder, true) && it.fileName.equals(newFile, true) } -> {
+                toast("A file called $newFile is already in that folder"); return
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                pendingRename = t to base
+                val pi = MediaStore.createWriteRequest(context.contentResolver, listOf(t.uri))
+                writeLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            } else {
+                applyRename(t, base)
+            }
+        } catch (e: SecurityException) {
+            if (Build.VERSION.SDK_INT >= 29 && e is RecoverableSecurityException) {
+                pendingRename = t to base
+                writeLauncher.launch(IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build())
+            } else {
+                toast("Couldn't rename this file")
+            }
+        } catch (e: Exception) {
+            toast("Couldn't rename this file")
+        }
+    }
+
     val lastId = remember(controller) { prefs.getString("last_id", null) }
     val resumeTrack = lastId?.let { byId[it] }
     val current = currentId?.let { byId[it] }
@@ -455,6 +522,10 @@ fun DriftApp(controller: MediaController?) {
                             onPlay = { i -> playFrom(list, i) },
                             onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true) },
                             onMenu = { t -> menuFor = MenuTarget(t, null) },
+                            groupOf = if (openAuto.kind == AutoKind.History) ({ t -> historyGroup(PlayStats.lastPlayedAt(t.key)) }) else null,
+                            subtitleOf = if (openAuto.kind == AutoKind.History) ({ t ->
+                                PlayStats.lastPlayedAt(t.key)?.let { "${t.subtitle} • ${clockTime(it)}" } ?: t.subtitle
+                            }) else null,
                             emptyText = when (openAuto.kind) {
                                 AutoKind.Recent -> "No music found."
                                 AutoKind.Top -> "Songs you play 3 or more times in 30 days show up here. A play counts after 20 seconds."
@@ -511,6 +582,10 @@ fun DriftApp(controller: MediaController?) {
                     else -> TrackList(
                         list = visible,
                         grouped = tab == Tab.Recent,
+                        subtitleOf = if (tab == Tab.Popular) ({ t ->
+                            val n = PlayStats.totalPlays(t.key)
+                            "${t.subtitle} • $n ${if (n == 1) "play" else "plays"}"
+                        }) else null,
                         currentId = currentId,
                         isPlaying = isPlaying,
                         onPlay = { i -> playFrom(visible, i) },
@@ -625,6 +700,7 @@ fun DriftApp(controller: MediaController?) {
             onInfo = { infoFor = t },
             onRemoveFromPlaylist = { fromPlaylist?.let { store.remove(it.id, t) } },
             onDelete = { requestDelete(t) },
+            onRename = { renameFor = t },
         )
     }
 
@@ -677,6 +753,20 @@ fun DriftApp(controller: MediaController?) {
         RewindDialog(card, onAnother = { rewind = Rewind.pick(allTracks, store, card) }, onDismiss = { rewind = null })
     }
 
+    renameFor?.let { t ->
+        NameDialog(
+            title = "Rename file",
+            initial = t.fileName.substringBeforeLast('.'),
+            confirmLabel = "Rename",
+            placeholder = "File name",
+            onConfirm = { name ->
+                renameFor = null
+                requestRename(t, name)
+            },
+            onDismiss = { renameFor = null },
+        )
+    }
+
     infoFor?.let { t ->
         val k = t.key
         val fav = k in favKeys
@@ -713,12 +803,11 @@ fun DriftApp(controller: MediaController?) {
     }
 
     saveSearch?.let { q ->
-        NameDialog(
-            title = "Save search as playlist",
-            initial = q,
-            confirmLabel = "Save",
-            onConfirm = { name ->
-                store.createSearch(name, q)
+        SaveSearchDialog(
+            query = q,
+            countFor = { whole -> tracks.count { matchesQuery(it.search, q, whole) } },
+            onSave = { name, whole ->
+                store.createSearch(name, q, whole)
                 toast("Saved. It updates as your music changes.")
                 saveSearch = null
             },
@@ -757,6 +846,11 @@ internal fun Header(
     onIconDoubleTap: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val version = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+    }
+    var showVersion by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -773,7 +867,11 @@ internal fun Header(
                     .clip(RoundedCornerShape(14.dp))
                     .background(Deep)
                     .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = { onIconDoubleTap() }, onLongPress = { onIconLongPress() })
+                        detectTapGestures(
+                            onTap = { showVersion = !showVersion },
+                            onDoubleTap = { onIconDoubleTap() },
+                            onLongPress = { onIconLongPress() },
+                        )
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -793,12 +891,14 @@ internal fun Header(
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-1.5).sp,
                 ),
-                modifier = Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { onLogoDoubleTap() }) },
+                modifier = Modifier.pointerInput(Unit) {
+                    detectTapGestures(onTap = { showVersion = !showVersion }, onDoubleTap = { onLogoDoubleTap() })
+                },
             )
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            "$count tracks",
+            if (showVersion) "v$version" else "$count tracks",
             color = Mist,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(bottom = 9.dp),
@@ -923,20 +1023,27 @@ fun TrackList(
     isPlaying: Boolean,
     onPlay: (Int) -> Unit,
     onMenu: (Track) -> Unit,
+    groupOf: ((Track) -> String)? = null,
+    subtitleOf: ((Track) -> String)? = null,
 ) {
     val nowSec = remember { System.currentTimeMillis() / 1000 }
+    val group: ((Track) -> String)? = groupOf ?: if (grouped) ({ t -> bucketFor(t.addedSec, nowSec) }) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         var lastBucket: String? = null
         list.forEachIndexed { i, t ->
-            if (grouped) {
-                val b = bucketFor(t.addedSec, nowSec)
+            if (group != null) {
+                val b = group(t)
                 if (b != lastBucket) {
                     lastBucket = b
                     item(key = "h_$b") { SectionHeader(b) }
                 }
             }
             item(key = t.id) {
-                TrackRow(t, t.id.toString() == currentId, isPlaying, onClick = { onPlay(i) }, onMenu = { onMenu(t) })
+                TrackRow(
+                    t, t.id.toString() == currentId, isPlaying,
+                    subtitle = subtitleOf?.invoke(t) ?: t.subtitle,
+                    onClick = { onPlay(i) }, onMenu = { onMenu(t) },
+                )
             }
         }
     }
@@ -955,7 +1062,14 @@ private fun SectionHeader(label: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackRow(t: Track, current: Boolean, isPlaying: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
+private fun TrackRow(
+    t: Track,
+    current: Boolean,
+    isPlaying: Boolean,
+    subtitle: String = t.subtitle,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -976,7 +1090,7 @@ private fun TrackRow(t: Track, current: Boolean, isPlaying: Boolean, onClick: ()
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                t.subtitle,
+                subtitle,
                 color = Mist,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,

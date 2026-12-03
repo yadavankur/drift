@@ -27,7 +27,22 @@ data class Track(
 )
 
 /** The fingerprint a queue item carries (falls back to its id). */
-fun MediaItem.driftKey(): String = mediaMetadata.extras?.getString("key") ?: mediaId
+fun MediaItem.driftKey(): String = KeyAliases.resolve(mediaMetadata.extras?.getString("key") ?: mediaId)
+
+/** Old fingerprint → new one, after a rename, for songs already sitting in the queue. */
+object KeyAliases {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun add(old: String, new: String) { map[old] = new }
+    fun resolve(k: String): String = map[k] ?: k
+}
+
+/** Search match; whole-word means letters/digits on either side don't count (so "OST" ≠ "Ghost"). */
+fun matchesQuery(search: String, query: String, wholeWord: Boolean): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return false
+    if (!wholeWord) return search.contains(q)
+    return Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(q) + "(?![\\p{L}\\p{N}])").containsMatchIn(search)
+}
 
 /** "Music · /Nintendo//OST/" for the car and lock screen. */
 fun Track.carSubtitle(): String {

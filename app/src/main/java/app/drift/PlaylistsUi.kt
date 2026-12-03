@@ -188,6 +188,8 @@ fun PlaylistDetail(
     onShuffle: () -> Unit,
     onMenu: (Track) -> Unit,
     emptyText: String,
+    groupOf: ((Track) -> String)? = null,
+    subtitleOf: ((Track) -> String)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -240,7 +242,10 @@ fun PlaylistDetail(
         if (tracks.isEmpty()) {
             Text(emptyText, color = Mist, modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
         } else {
-            TrackList(tracks, grouped = false, currentId = currentId, isPlaying = isPlaying, onPlay = onPlay, onMenu = onMenu)
+            TrackList(
+                tracks, grouped = false, currentId = currentId, isPlaying = isPlaying,
+                onPlay = onPlay, onMenu = onMenu, groupOf = groupOf, subtitleOf = subtitleOf,
+            )
         }
     }
 }

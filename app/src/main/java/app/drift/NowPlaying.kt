@@ -43,7 +43,15 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -186,6 +194,41 @@ fun NowPlaying(
     }
 
     var swipe by remember { mutableFloatStateOf(0f) }
+    var copyMenu by remember { mutableStateOf(false) }
+    var copyCustom by remember { mutableStateOf(false) }
+    var copyText by remember { mutableStateOf(TextFieldValue("")) }
+    if (copyCustom) {
+        // Edit or select just the part you want; Copy takes the selection (or everything left).
+        AlertDialog(
+            onDismissRequest = { copyCustom = false },
+            containerColor = Deep,
+            title = { Text("Copy custom", color = TextHi) },
+            text = {
+                TextField(
+                    value = copyText,
+                    onValueChange = { copyText = it },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Ink,
+                        unfocusedContainerColor = Ink,
+                        cursorColor = Coral,
+                        focusedIndicatorColor = Coral,
+                        focusedTextColor = TextHi,
+                        unfocusedTextColor = TextHi,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val sel = copyText.selection
+                    val out = if (sel.collapsed) copyText.text else copyText.text.substring(sel.min, sel.max)
+                    clipboard.setText(AnnotatedString(out.trim()))
+                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                    copyCustom = false
+                }) { Text("Copy", color = Coral, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { copyCustom = false }) { Text("Cancel", color = Mist) } },
+        )
+    }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -317,12 +360,27 @@ fun NowPlaying(
                         overflow = TextOverflow.Ellipsis,
                         // Long-press the title to copy it.
                         modifier = Modifier.pointerInput(track.id) {
-                            detectTapGestures(onLongPress = {
-                                clipboard.setText(AnnotatedString(track.title))
-                                Toast.makeText(context, "Copied: ${track.title}", Toast.LENGTH_SHORT).show()
-                            })
+                            detectTapGestures(onLongPress = { copyMenu = true })
                         },
                     )
+                    DropdownMenu(expanded = copyMenu, onDismissRequest = { copyMenu = false }, containerColor = Deep) {
+                        DropdownMenuItem(
+                            text = { Text("Copy full name", color = TextHi) },
+                            onClick = {
+                                copyMenu = false
+                                clipboard.setText(AnnotatedString(track.title))
+                                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Copy custom…", color = TextHi) },
+                            onClick = {
+                                copyMenu = false
+                                copyText = TextFieldValue(track.title, TextRange(0, track.title.length))
+                                copyCustom = true
+                            },
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(track.subtitle, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
