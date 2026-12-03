@@ -58,6 +58,14 @@ Browsing in the car never interrupts what's playing. Pick **Shuffle all** at the
 - **⋮** on any song shows its details, including how much the shuffle currently likes it.
 - Double-tap the **drift** logo for a surprise.
 
+## Coming next
+
+Soon: a waveform you can see the music in, a sleep timer, podcast mode (skip silences, speed up talk), playlists that remember where you were, tap to skip ahead, and trimming the endings off songs.
+
+Later: skins, smart crossfades, casting to your TV, rule-based smart playlists, a tag editor, and "sounds like this" radio.
+
+Everything planned is on the [issues page](https://github.com/yadavankur/drift/issues).
+
 ---
 
 <details>

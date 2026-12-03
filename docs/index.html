@@ -249,6 +249,11 @@
                background: linear-gradient(135deg, var(--coral), var(--amber)); box-shadow: 0 10px 30px -8px var(--coral); }
   .np-next { margin-top: 8px; background: rgba(255,255,255,.06); border-radius: 14px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; font-size: 13px; }
   .np-next small { color: var(--mist); font-size: 10px; letter-spacing: 2px; }
+
+  /* coming next */
+  .nx-h { color: var(--coral); font-size: 14px; letter-spacing: 2px; text-transform: uppercase; margin: 36px 0 -18px; font-weight: 800; }
+  a.card.nx { text-decoration: none; display: block; transition: border-color .2s, transform .2s; }
+  a.card.nx:hover { border-color: var(--coral); transform: translateY(-2px); }
 </style>
 </head>
 <body>
@@ -259,6 +264,7 @@
     <a class="logo" href="#"><span class="grad">drift</span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></a>
     <div class="links">
       <a href="#how">How it works</a>
+      <a href="#next">Coming next</a>
       <a href="#get">Get it</a>
       <a href="https://github.com/yadavankur/drift">GitHub</a>
     </div>
@@ -440,6 +446,33 @@
 </section>
 
 <!-- get it -->
+<!-- coming next -->
+<section class="feature" id="next">
+  <div class="wrap">
+    <h2>Coming <span class="grad">next.</span></h2>
+    <p style="color:var(--mist);max-width:560px">Drift is built in the open. Here's what's on the bench, roughly in order.</p>
+    <h3 class="nx-h">Soon</h3>
+    <div class="also">
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/12"><b>🌊 See what you hear</b><span>A waveform seek bar and live waves for bass, mids and highs.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/14"><b>😴 Sleep timer</b><span>Stop after 30 minutes, or at the end of this song.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/15"><b>🎙️ Podcast mode</b><span>Skip the silences and speed up talk, without chipmunk voices.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/13"><b>📍 Every playlist remembers</b><span>Come back to a playlist exactly where you left it.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/18"><b>👆 Tap to skip ahead</b><span>Double-tap for 10 seconds, triple-tap for 30.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/17"><b>✂️ Trim endings</b><span>Cut the applause or the long silence off a song for good.</span></a>
+    </div>
+    <h3 class="nx-h">Later</h3>
+    <div class="also">
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/24"><b>🎨 Skins</b><span>Tape deck, glass, orbit or brutalist: pick a whole new look.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/16"><b>🎚️ Sweet fades</b><span>Crossfades that listen to how each song ends and begins.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/26"><b>📺 Cast to your TV</b><span>Play on a Chromecast, with Drift's own look on the big screen.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/21"><b>🧩 Smart playlists</b><span>Build playlists from rules, like “unplayed for 6 months”.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/22"><b>🏷️ Tag editor</b><span>Fix titles, artists and covers, for one song or fifty.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/23"><b>🧠 Sounds-like radio</b><span>Pick a song, get more that sound like it. All on your phone.</span></a>
+    </div>
+    <p style="margin-top:28px"><a class="btn ghost" href="https://github.com/yadavankur/drift/issues">See everything on GitHub</a></p>
+  </div>
+</section>
+
 <section class="feature" id="get">
   <div class="wrap">
     <h2>Get drift.</h2>
