@@ -199,6 +199,19 @@
   .try .fav.on { color: var(--coral); border-color: var(--coral); }
   .try .rst { margin-left: auto; color: var(--mist); }
   .hint { font-size: 12px; color: var(--mist); letter-spacing: .5px; margin-top: 14px; }
+
+  .terms { color: var(--hi); font-size: 15px; line-height: 1.55; }
+  .tune { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .tune-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  .tune-name { background: none; border: 0; color: var(--hi); font: inherit; font-weight: 700; font-size: 15px; letter-spacing: -.2px; cursor: pointer; padding: 0; text-align: left; line-height: 1.35; }
+  .tune-name:hover { color: var(--foam); }
+  .tag-new { flex: none; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink); background: var(--grad); }
+  .sliders { display: grid; gap: 10px; }
+  .sliders label { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; color: var(--mist); }
+  .sliders label b { color: var(--hi); font-variant-numeric: tabular-nums; }
+  .sliders input[type=range] { grid-column: 1 / -1; -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 2px; background: var(--grad); outline: none; margin: 4px 0 0; }
+  .sliders input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--hi); border: 2px solid var(--coral); cursor: pointer; box-shadow: 0 0 0 3px rgba(11,13,18,.55); }
+  .sliders input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--hi); border: 2px solid var(--coral); cursor: pointer; }
   .pop { animation: pop .35s cubic-bezier(.2,1.6,.4,1); } @keyframes pop { 40% { transform: scale(1.12); } }
   .wbar { height: 6px; border-radius: 3px; background: #10131b; margin: 4px 0 18px; overflow: hidden; }
   .wbar i { display: block; height: 100%; width: 50%; background: var(--grad); border-radius: 3px; transition: width .5s cubic-bezier(.2,.8,.2,1); }
@@ -259,17 +272,29 @@
       <div class="label">Shuffle weight · try it</div>
       <div class="try"><button class="fin">✓ Finish song</button><button class="skp">⏭ Skip early</button><button class="fav on">♥ Favourite</button><button class="rst">reset</button></div>
       <div class="equation">
-        <span class="total grad" id="wtotal">5.42</span><div class="wbar"><i id="wbar"></i></div>
-        <span class="term"><b id="tl">1.30</b> <i>listening</i></span><span class="plus">+</span>
-        <span class="term"><b>0.12</b> <i>missed you</i></span><span class="plus">+</span>
-        <span class="term"><b id="tf">4.00</b> <i>♥ favourite</i></span>
+        <span class="total grad" id="wtotal">5.14</span><div class="wbar"><i id="wbar"></i></div>
+        <div class="terms" id="wterms">finishes ×1.46 · skips ×0.9 · ♥ ×3 · missed you ×1.3</div>
       </div>
       <div class="facts">
         <div><b id="nf">4</b>finished</div>
         <div><b id="ns">1</b>skipped</div>
-        <div><b>12 days</b>since last played</div>
+        <div><b>409 plays</b>since last played</div>
       </div>
-      <p class="hint">Illustrative numbers: finish +0.4, early skip −0.3, favourite +4.</p>
+      <div class="tune">
+        <div class="tune-head">
+          <button type="button" class="tune-name" id="tune-name" title="Tap for another name">⚡ Knobs for the Caffeinated 🦖</button>
+          <span class="tag-new">new</span>
+        </div>
+        <div class="sliders">
+          <label>Finish boost <b id="finpct">10%</b>
+            <input type="range" id="finstep" min="5" max="25" value="10" step="1" />
+          </label>
+          <label>Skip penalty <b id="skppct">10%</b>
+            <input type="range" id="skpstep" min="5" max="25" value="10" step="1" />
+          </label>
+        </div>
+        <p class="hint">Every rule is tunable in the app. Changing a rule re-scores your whole history instantly.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -386,8 +411,9 @@
   const crowd = ["Reckless","Curious","Tinkerers","Wizards","Mad scientists","Control freaks","Overthinkers","Chaos gremlins","Feral","Button-pushers","Unbothered","Danger-seekers","Architects","Initiated","Bold","Fearless","Caffeinated","Unwise"];
   const tail = ["🦁","🎮","🤖","😎","🦖","🤷🏼‍♀️"];
   const pick = a => a[Math.floor(Math.random() * a.length)];
+  const sillyName = () => `${pick(lead)} ${pick(things)} for the ${pick(crowd)} ${pick(tail)}`;
   document.getElementById("roll").addEventListener("click", () => {
-    document.getElementById("rolled").textContent = `${pick(lead)} ${pick(things)} for the ${pick(crowd)} ${pick(tail)}`;
+    document.getElementById("rolled").textContent = sillyName();
   });
 </script>
 
@@ -443,25 +469,61 @@
   };
   frame();
 
-  // interactive shuffle weight
+  // interactive shuffle weight (#10 multipliers, #11 tuning)
   let nf = 4, ns = 1, fav = true;
-  const els = { t: $("#wtotal"), l: $("#tl"), f: $("#tf"), nf: $("#nf"), ns: $("#ns"), b: $("#wbar") };
-  let shown = 5.42;
-  const render = (animate = true) => {
-    const listening = Math.max(0, nf * .4 - ns * .3), total = listening + .12 + (fav ? 4 : 0);
-    els.l.textContent = listening.toFixed(2); els.f.textContent = fav ? "4.00" : "0.00";
+  const missed = 1.3; // 409 plays ago in a 1,364-song library (~0.3 of a library, doubles at 1)
+  const els = { t: $("#wtotal"), terms: $("#wterms"), nf: $("#nf"), ns: $("#ns"), b: $("#wbar"), finpct: $("#finpct"), skppct: $("#skppct"), finstep: $("#finstep"), skpstep: $("#skpstep"), name: $("#tune-name") };
+  const fmt = n => {
+    const x = Math.round(n * 100) / 100;
+    return String(x);
+  };
+  let shown = 5.14, anim = 0;
+  const render = ({ animate = true, pop = true } = {}) => {
+    const finBoost = 1 + Number(els.finstep.value) / 100;
+    const skipPen = 1 - Number(els.skpstep.value) / 100;
+    const finMul = Math.pow(finBoost, nf);
+    const skipMul = Math.pow(skipPen, ns);
+    const rawListen = finMul * skipMul;
+    const listen = Math.min(5, Math.max(1 / 5, rawListen));
+    const heart = fav ? 3 : 1;
+    const total = listen * heart * missed;
+    const parts = [];
+    if (listen !== rawListen) parts.push(`listening ×${fmt(listen)}`);
+    else {
+      if (nf) parts.push(`finishes ×${fmt(finMul)}`);
+      if (ns) parts.push(`skips ×${fmt(skipMul)}`);
+    }
+    if (fav) parts.push("♥ ×3");
+    parts.push(`missed you ×${fmt(missed)}`);
+    els.terms.textContent = parts.join(" · ");
     els.nf.textContent = nf; els.ns.textContent = ns;
+    els.finpct.textContent = els.finstep.value + "%";
+    els.skppct.textContent = els.skpstep.value + "%";
     els.b.style.width = Math.min(100, total / 10 * 100) + "%";
-    const from = shown, t0 = performance.now();
-    const step = n => { const p = Math.min(1, (n - t0) / 500), e = 1 - Math.pow(1 - p, 3); shown = from + (total - from) * e; els.t.textContent = shown.toFixed(2); if (p < 1) requestAnimationFrame(step); };
-    animate && !reduce ? requestAnimationFrame(step) : (shown = total, els.t.textContent = total.toFixed(2));
-    [els.t, els.l].forEach(e => { e.classList.remove("pop"); void e.offsetWidth; e.classList.add("pop"); });
+    const from = shown, t0 = performance.now(), id = ++anim;
+    const tick = n => {
+      if (id !== anim) return;
+      const p = Math.min(1, (n - t0) / 500), e = 1 - Math.pow(1 - p, 3);
+      shown = from + (total - from) * e; els.t.textContent = shown.toFixed(2);
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    animate && !reduce ? requestAnimationFrame(tick) : (shown = total, els.t.textContent = total.toFixed(2));
+    if (pop) { els.t.classList.remove("pop"); void els.t.offsetWidth; els.t.classList.add("pop"); }
   };
   document.querySelector(".fin").onclick = () => { nf++; render(); };
   document.querySelector(".skp").onclick = () => { ns++; render(); };
   const fb = document.querySelector(".fav"); fb.onclick = () => { fav = !fav; fb.classList.toggle("on", fav); render(); };
-  document.querySelector(".rst").onclick = () => { nf = 4; ns = 1; fav = true; fb.classList.add("on"); render(); };
-  els.b.style.width = "54.2%";
+  document.querySelector(".rst").onclick = () => {
+    nf = 4; ns = 1; fav = true; fb.classList.add("on");
+    els.finstep.value = 10; els.skpstep.value = 10; render();
+  };
+  const onTune = () => render({ animate: false, pop: false });
+  els.finstep.addEventListener("input", onTune);
+  els.skpstep.addEventListener("input", onTune);
+  const rollName = () => { els.name.textContent = sillyName(); };
+  els.name.addEventListener("click", rollName);
+  rollName();
+  els.b.style.width = "51.4%";
 
   // egg: spin + emoji burst
   $("#roll").addEventListener("click", e => {
