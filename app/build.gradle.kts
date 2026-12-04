@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 16
-        versionName = "0.15.0"
+        versionName = "0.15.0-icon"
     }
 
     // A fixed key so every build installs as an update over the last one.
