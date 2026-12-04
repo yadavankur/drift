@@ -50,6 +50,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.lazy.LazyColumn
@@ -198,6 +200,7 @@ fun DriftApp(controller: MediaController?) {
     var renameFor by remember { mutableStateOf<Track?>(null) }
     var pendingRename by remember { mutableStateOf<Pair<Track, String>?>(null) }
     var showQueue by remember { mutableStateOf(false) }
+    var renameProfile by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf<String?>(null) }
     var queueVersion by remember { mutableIntStateOf(0) }
 
@@ -383,6 +386,10 @@ fun DriftApp(controller: MediaController?) {
             val newKey = "${newFile.lowercase()}|${t.durationMs / 1000}"
             Scores.renameKey(t.key, newKey)
             PlayStats.renameKey(t.key, newKey)
+            Profiles.forEachOther(context) {
+                Scores.renameKey(t.key, newKey)
+                PlayStats.renameKey(t.key, newKey)
+            }
             store.renameKey(t.key, newKey)
             KeyAliases.add(t.key, newKey)
             Catalog.invalidate()
@@ -465,6 +472,13 @@ fun DriftApp(controller: MediaController?) {
                     logoIcon = false
                     prefs.edit().putBoolean("logo_icon", false).apply()
                 },
+                profileNames = Profiles.names.toList(),
+                currentProfile = Profiles.current.intValue,
+                onSwitchProfile = { i ->
+                    Profiles.switchTo(context, i)
+                    toast("Listening as ${Profiles.name()}")
+                },
+                onRenameProfile = { renameProfile = true },
                 onIconDoubleTap = {
                     braveName = BraveName.roll()
                     rewind = Rewind.pick(allTracks, store, rewind)
@@ -810,6 +824,20 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
+    if (renameProfile) {
+        NameDialog(
+            title = "Rename listener",
+            initial = Profiles.name(),
+            confirmLabel = "Save",
+            onConfirm = { name ->
+                Profiles.rename(context, Profiles.current.intValue, name)
+                renameProfile = false
+            },
+            onDismiss = { renameProfile = false },
+            placeholder = "Name",
+        )
+    }
+
     rewind?.let { card ->
         RewindDialog(
             card,
@@ -923,6 +951,10 @@ internal fun Header(
     onLogoDoubleTap: () -> Unit = {},
     onIconLongPress: () -> Unit = {},
     onIconDoubleTap: () -> Unit = {},
+    profileNames: List<String> = listOf("Me"),
+    currentProfile: Int = 0,
+    onSwitchProfile: (Int) -> Unit = {},
+    onRenameProfile: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -977,7 +1009,8 @@ internal fun Header(
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            if (showVersion) "v$version" else "$count tracks",
+            if (showVersion) "v$version"
+            else "$count tracks" + if (currentProfile != 0) " · ${profileNames.getOrElse(currentProfile) { "" }}" else "",
             color = Mist,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(bottom = 9.dp),
@@ -1007,6 +1040,30 @@ internal fun Header(
                 Icon(Icons.Rounded.MoreVert, contentDescription = "Settings", tint = Mist)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Deep) {
+                if (profileNames.size > 1) {
+                    Text("Who's listening", color = Mist, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    profileNames.forEachIndexed { i, n ->
+                        DropdownMenuItem(
+                            text = { Text(n, color = if (i == currentProfile) Coral else TextHi) },
+                            trailingIcon = {
+                                if (i == currentProfile) Icon(Icons.Rounded.Check, contentDescription = "Listening now", tint = Coral)
+                            },
+                            onClick = {
+                                onSwitchProfile(i)
+                                menu = false
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Rename ${profileNames.getOrElse(currentProfile) { "" }}…", color = Mist) },
+                        onClick = {
+                            onRenameProfile()
+                            menu = false
+                        },
+                    )
+                    HorizontalDivider(color = Mist.copy(alpha = 0.2f))
+                }
                 DropdownMenuItem(
                     text = { Text("Plain random shuffle", color = TextHi) },
                     trailingIcon = {

@@ -251,7 +251,7 @@ fun PlaylistOptions(
     var mode by remember { mutableStateOf("menu") }
     when (mode) {
         "rename" -> NameDialog(
-            title = "Rename playlist",
+            title = if (playlist.isAnyFavourites) "Rename listener" else "Rename playlist",
             initial = playlist.name,
             confirmLabel = "Save",
             onConfirm = { onRename(it); onDismiss() },
@@ -269,9 +269,17 @@ fun PlaylistOptions(
             onDismissRequest = onDismiss,
             containerColor = Deep,
             title = { Text(playlist.name, color = TextHi) },
-            text = { Text("${playlist.entries.size} tracks", color = Mist) },
+            text = {
+                Text(
+                    "${playlist.entries.size} tracks" +
+                        if (playlist.isAnyFavourites) "\n${playlist.name}'s ♥ Favourites. Renaming it renames ${playlist.name}." else "",
+                    color = Mist,
+                )
+            },
             confirmButton = { TextButton(onClick = { mode = "rename" }) { Text("Rename", color = Coral) } },
-            dismissButton = { TextButton(onClick = { mode = "delete" }) { Text("Delete", color = Danger) } },
+            dismissButton = {
+                if (!playlist.isAnyFavourites) TextButton(onClick = { mode = "delete" }) { Text("Delete", color = Danger) }
+            },
         )
     }
 }

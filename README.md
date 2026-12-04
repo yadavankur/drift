@@ -55,6 +55,7 @@ Browsing in the car never interrupts what's playing. Pick **Shuffle all** at the
 
 - Swipe the album art left or right to skip. Double-tap it to jump ahead 10 seconds, triple-tap for 30, long-press for the song's details.
 - Long-press a song in the queue to move it up next, remove it, add it to a playlist and more.
+- **Three listeners.** Switch who's listening from the ⋮ menu, or the person button in the car (the dots show 1, 2 or 3). Each person's shuffle learns only from them and has its own ♥ Favourites; everyone else's Favourites show up as playlists named after them. Playlists are shared.
 - Long-press a song title to copy it.
 - Pressing back within the first few seconds goes to the previous song. After that it restarts the current one.
 - **⋮** on any song shows its details, including how much the shuffle currently likes it.

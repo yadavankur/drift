@@ -26,11 +26,14 @@ class CarLibrary(private val context: Context) {
         )
         parentId == "tab:foryou" -> buildList {
             add(shuffleItem("all", "Shuffle all"))
-            add(listNode("pl:${PlaylistStore.FAV}", "Favourites"))
+            add(node("profiles", "Listening: ${Profiles.name()}", "Tap to switch", playable = false,
+                type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED))
+            add(listNode("pl:${Profiles.favId()}", "Favourites"))
             add(listNode("auto:recent", "Recently added"))
             add(listNode("auto:top", "Most played"))
             add(listNode("auto:history", "History"))
         }
+        parentId == "profiles" -> (0 until Profiles.COUNT).map { i -> profileItem(i) }
         parentId == "tab:playlists" ->
             store.playlists.filter { !it.isFavourites }.map { listNode("pl:${it.id}", it.name) }
         parentId == "tab:recent" -> {
@@ -98,6 +101,13 @@ class CarLibrary(private val context: Context) {
     data class Plan(val tracks: List<Track>, val start: Int, val shuffle: Boolean?)
 
     fun plan(id: String): Plan? {
+        if (id.startsWith("profile:")) {
+            // Switch listener, then shuffle everything for them.
+            id.removePrefix("profile:").toIntOrNull()?.let { Profiles.switchTo(context, it) }
+            val list = Catalog.base(context)
+            if (list.isEmpty()) return null
+            return Plan(list, list.indices.random(), shuffle = true)
+        }
         if (id.startsWith("shuffle:")) {
             val listId = id.removePrefix("shuffle:")
             val list = if (listId.startsWith("folder:")) deepFolder(listId.removePrefix("folder:")) else tracksFor(listId)
@@ -119,6 +129,9 @@ class CarLibrary(private val context: Context) {
 
     fun item(id: String): MediaItem? {
         if (id == "root") return root()
+        if (id == "profiles") return node("profiles", "Listening: ${Profiles.name()}", "Tap to switch", playable = false,
+            type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+        if (id.startsWith("profile:")) return id.removePrefix("profile:").toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT }?.let { profileItem(it) }
         val sep = id.lastIndexOf("::")
         if (sep > 0) {
             val t = id.substring(sep + 2).toLongOrNull()?.let { Catalog.byId(context)[it] } ?: return null
@@ -159,6 +172,21 @@ class CarLibrary(private val context: Context) {
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
                     .setArtworkUri(ArtProvider.uriForList(listId, "Shuffle"))
+                    .build()
+            )
+            .build()
+
+    private fun profileItem(i: Int): MediaItem =
+        MediaItem.Builder()
+            .setMediaId("profile:$i")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(Profiles.name(i))
+                    .setArtist(if (i == Profiles.current.intValue) "Listening now · tap to shuffle" else "Switch and shuffle")
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
+                    .setArtworkUri(ArtProvider.uriFor(Profiles.name(i)))
                     .build()
             )
             .build()

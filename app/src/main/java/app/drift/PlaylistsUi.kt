@@ -68,6 +68,7 @@ fun IconTile(icon: ImageVector, colors: List<Color>, size: Dp) {
 @Composable
 fun PlaylistArt(p: Playlist, size: Dp) = when {
     p.isFavourites -> IconTile(Icons.Rounded.Favorite, listOf(Coral, Amber), size)
+    p.isAnyFavourites -> IconTile(Icons.Rounded.Favorite, listOf(Foam, Color(0xFF8E7CFF)), size)
     p.isSearch -> IconTile(Icons.Rounded.Search, listOf(Foam, Color(0xFF4A90E2)), size)
     else -> TrackArt(p.name, size)
 }

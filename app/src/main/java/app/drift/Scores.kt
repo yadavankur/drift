@@ -114,12 +114,23 @@ object Scores {
     fun init(context: Context) {
         if (file != null) return
         val dir = context.applicationContext.filesDir
-        file = File(dir, "scores.json")
+        Profiles.init(context)
+        file = File(dir, "scores${Profiles.suffix()}.json")
         rulesFile = File(dir, "rules.json")
         load()
         rulesFile?.takeIf { it.exists() }?.let { f ->
             runCatching { rules = Rules.fromJson(JSONObject(f.readText())) }
         }
+    }
+
+    /** Switch to the current profile's memory (rules stay shared). */
+    fun reload(context: Context) {
+        dayCount = 0; today = ""; plays = 0L
+        last.clear(); lastAt.clear(); seenAt.clear(); fin.clear(); bonus.clear(); skips.clear(); nudges.clear()
+        candidates.clear(); lucky.clear()
+        file = File(context.applicationContext.filesDir, "scores${Profiles.suffix()}.json")
+        load()
+        version.intValue++
     }
 
     fun setRules(r: Rules) {
@@ -278,7 +289,7 @@ object Scores {
                 o.optJSONObject("seen")?.keys()?.forEach { seenAt[it] = 0L }
             }
         } catch (e: Exception) {
-            f.copyTo(File(f.parentFile, "scores.broken.json"), overwrite = true)
+            f.copyTo(File(f.parentFile, f.name.removeSuffix(".json") + ".broken.json"), overwrite = true)
         }
     }
 
@@ -290,7 +301,7 @@ object Scores {
             .put("last", obj(last)).put("lastAt", obj(lastAt)).put("seenAt", obj(seenAt))
             .put("fin", obj(fin)).put("bonus", obj(bonus)).put("skips", obj(skips)).put("nudges", obj(nudges))
             .put("cand", JSONArray(candidates.toList())).put("lucky", JSONArray(lucky.toList()))
-        val tmp = File(f.parentFile, "scores.json.tmp")
+        val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(o.toString())
         tmp.renameTo(f)
     }

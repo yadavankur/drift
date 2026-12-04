@@ -29,12 +29,14 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private lateinit var car: CarLibrary
     private lateinit var store: PlaylistStore
+    private var profileListener: (() -> Unit)? = null
 
     private val back10 = SessionCommand("drift.BACK10", Bundle.EMPTY)
     private val fwd10 = SessionCommand("drift.FWD10", Bundle.EMPTY)
     private val favCmd = SessionCommand("drift.FAV", Bundle.EMPTY)
     private val shuffleCmd = SessionCommand("drift.SHUFFLE", Bundle.EMPTY)
     private val repeatCmd = SessionCommand("drift.REPEAT", Bundle.EMPTY)
+    private val profileCmd = SessionCommand("drift.PROFILE", Bundle.EMPTY)
 
     private fun currentTrack(): Track? {
         val id = session?.player?.currentMediaItem?.mediaId?.toLongOrNull() ?: return null
@@ -65,6 +67,12 @@ class PlaybackService : MediaLibraryService() {
                     Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one
                     Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat_all
                     else -> R.drawable.ic_repeat_off
+                }),
+            button(profileCmd, "Listening: ${Profiles.name()} (tap to switch)",
+                when (Profiles.current.intValue) {
+                    1 -> R.drawable.ic_profile_2
+                    2 -> R.drawable.ic_profile_3
+                    else -> R.drawable.ic_profile_1
                 }),
         )
     }
@@ -150,7 +158,7 @@ class PlaybackService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd)
+                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd)
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands)
@@ -174,6 +182,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                     favCmd.customAction -> currentTrack()?.let { store.toggleFavourite(it) }
                     shuffleCmd.customAction -> p.shuffleModeEnabled = !p.shuffleModeEnabled
+                    profileCmd.customAction -> Profiles.next(this@PlaybackService)
                     repeatCmd.customAction -> p.repeatMode = when (p.repeatMode) {
                         Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                         Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
@@ -297,6 +306,17 @@ class PlaybackService : MediaLibraryService() {
         }
 
         session = MediaLibrarySession.Builder(this, player, callback).build()
+
+        // A new listener: their own shuffle from here on, and the car's lists and buttons catch up.
+        profileListener = {
+            player.reshuffle()
+            refreshLayout()
+            session?.let { s ->
+                for (id in listOf("root", "tab:foryou", "tab:playlists", "profiles")) {
+                    s.notifyChildrenChanged(id, Int.MAX_VALUE, null)
+                }
+            }
+        }.also { Profiles.addListener(it) }
     }
 
     private fun paged(list: List<MediaItem>, page: Int, pageSize: Int): List<MediaItem> {
@@ -309,6 +329,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         store.onChange = null
+        profileListener?.let { Profiles.removeListener(it) }
         session?.run {
             player.release()
             release()
@@ -392,6 +413,14 @@ class LoopAwarePlayer(
         if (k > 0) removeMediaItems(0, k)
         if (after.isNotEmpty()) addMediaItems(1, after)
         if (before.isNotEmpty()) addMediaItems(0, before)
+    }
+
+    /** Re-deal the songs after the current one with the current weights (e.g. after switching listener). */
+    fun reshuffle() {
+        if (!shuffleModeEnabled || mediaItemCount < 2 || currentMediaItemIndex < 0) return
+        val now = items()
+        val k = currentMediaItemIndex
+        rebuildAround(now.subList(0, k), order(now.filterIndexed { i, _ -> i > k }))
     }
 
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {

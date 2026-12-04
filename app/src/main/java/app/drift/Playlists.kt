@@ -18,7 +18,10 @@ data class Playlist(
     val query: String? = null,
     val wholeWord: Boolean = false,
 ) {
-    val isFavourites get() = id == PlaylistStore.FAV
+    /** The current listener's ♥ list. (Other listeners' ♥ lists act as ordinary playlists.) */
+    val isFavourites get() = id == Profiles.favId()
+    /** Anyone's ♥ list (can't be deleted; renaming it renames that listener). */
+    val isAnyFavourites get() = Profiles.isFavId(id)
     val isSearch get() = query != null
 }
 
@@ -44,12 +47,42 @@ class PlaylistStore private constructor(context: Context) {
     private val file = File(context.filesDir, "playlists.json")
     val playlists = mutableStateListOf<Playlist>()
 
+    private val appContext = context.applicationContext
+
     init {
+        Profiles.init(context)
         load()
-        if (playlists.none { it.id == FAV }) {
-            playlists.add(0, Playlist(FAV, "Favourites", emptyList()))
-            save()
+        ensureFavourites()
+    }
+
+    /** One ♥ list per listener: the current one is called "Favourites", the others carry the listener's name. */
+    private fun ensureFavourites() {
+        var changed = false
+        for (i in 0 until Profiles.COUNT) {
+            val id = Profiles.favId(i)
+            val want = if (i == Profiles.current.intValue) "Favourites" else Profiles.name(i)
+            val at = playlists.indexOfFirst { it.id == id }
+            if (at < 0) {
+                playlists.add(Playlist(id, want, emptyList()))
+                changed = true
+            } else if (playlists[at].name != want) {
+                playlists[at] = playlists[at].copy(name = want)
+                changed = true
+            }
         }
+        // Keep the current listener's Favourites first.
+        val cur = playlists.indexOfFirst { it.id == Profiles.favId() }
+        if (cur > 0) {
+            playlists.add(0, playlists.removeAt(cur))
+            changed = true
+        }
+        if (changed) save()
+    }
+
+    /** Called when the listener changes or is renamed. */
+    fun profileChanged() {
+        ensureFavourites()
+        onChange?.invoke()
     }
 
     fun get(id: String): Playlist? = playlists.firstOrNull { it.id == id }
@@ -68,10 +101,18 @@ class PlaylistStore private constructor(context: Context) {
         return p
     }
 
-    fun rename(id: String, name: String) = update(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
+    fun rename(id: String, name: String) {
+        if (Profiles.isFavId(id)) {
+            // Renaming someone's ♥ list renames that listener (your own stays "Favourites").
+            val i = Profiles.indexOfFav(id)
+            if (i >= 0 && i != Profiles.current.intValue) Profiles.rename(appContext, i, name)
+            return
+        }
+        update(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
+    }
 
     fun delete(id: String) {
-        if (id == FAV) return
+        if (Profiles.isFavId(id)) return
         playlists.removeAll { it.id == id }
         save()
     }
@@ -92,7 +133,7 @@ class PlaylistStore private constructor(context: Context) {
     fun remove(id: String, track: Track) =
         update(id) { p -> p.copy(entries = p.entries.filterNot { it.key == track.key || it.trackId == track.id }) }
 
-    fun favouriteKeys(): Set<String> = get(FAV)?.entries?.map { it.key }?.toSet().orEmpty()
+    fun favouriteKeys(): Set<String> = get(Profiles.favId())?.entries?.map { it.key }?.toSet().orEmpty()
 
     /** Songs in any of your own playlists (not Favourites, not saved searches). */
     fun playlistKeys(): Set<String> =
@@ -118,11 +159,11 @@ class PlaylistStore private constructor(context: Context) {
     }
 
     fun isFavourite(track: Track): Boolean =
-        get(FAV)?.entries?.any { it.key == track.key || it.trackId == track.id } == true
+        get(Profiles.favId())?.entries?.any { it.key == track.key || it.trackId == track.id } == true
 
     fun toggleFavourite(track: Track): Boolean {
         val now = !isFavourite(track)
-        if (now) add(FAV, listOf(track)) else remove(FAV, track)
+        if (now) add(Profiles.favId(), listOf(track)) else remove(Profiles.favId(), track)
         return now
     }
 

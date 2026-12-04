@@ -29,8 +29,17 @@ object PlayStats {
 
     fun init(context: Context) {
         if (file != null) return
-        file = File(context.applicationContext.filesDir, "plays.json")
+        Profiles.init(context)
+        file = File(context.applicationContext.filesDir, "plays${Profiles.suffix()}.json")
         load()
+    }
+
+    /** Switch to the current profile's plays and history. */
+    fun reload(context: Context) {
+        total.clear(); recent.clear(); history.clear()
+        file = File(context.applicationContext.filesDir, "plays${Profiles.suffix()}.json")
+        load()
+        version.intValue++
     }
 
     fun record(key: String) {
@@ -93,7 +102,7 @@ object PlayStats {
             }
             o.optJSONArray("history")?.let { h -> (0 until h.length()).forEach { history.add(h.getString(it)) } }
         } catch (e: Exception) {
-            f.copyTo(File(f.parentFile, "plays.broken.json"), overwrite = true)
+            f.copyTo(File(f.parentFile, f.name.removeSuffix(".json") + ".broken.json"), overwrite = true)
         }
     }
 
@@ -104,7 +113,7 @@ object PlayStats {
         val r = JSONObject()
         recent.forEach { (k, v) -> r.put(k, JSONArray(v)) }
         val o = JSONObject().put("total", t).put("recent", r).put("history", JSONArray(history))
-        val tmp = File(f.parentFile, "plays.json.tmp")
+        val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(o.toString())
         tmp.renameTo(f)
     }
