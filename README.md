@@ -53,7 +53,8 @@ Browsing in the car never interrupts what's playing. Pick **Shuffle all** at the
 
 ## Little things worth knowing
 
-- Swipe the album art left or right to skip.
+- Swipe the album art left or right to skip. Double-tap it to jump ahead 10 seconds, triple-tap for 30, long-press for the song's details.
+- Long-press a song in the queue to move it up next, remove it, add it to a playlist and more.
 - Long-press a song title to copy it.
 - Pressing back within the first few seconds goes to the previous song. After that it restarts the current one.
 - **⋮** on any song shows its details, including how much the shuffle currently likes it.

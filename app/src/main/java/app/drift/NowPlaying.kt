@@ -131,6 +131,8 @@ fun NowPlaying(
     upNext: Track?,
     onQueue: () -> Unit,
     onPrevTrack: () -> Unit = onPrev,
+    onSeekBy: (Long) -> Unit = {},
+    onInfo: () -> Unit = {},
     playlistLabel: String? = null,
     animations: Boolean = true,
     sparkle: Boolean = false,
@@ -138,6 +140,10 @@ fun NowPlaying(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    // Cover taps: double = +10 s, triple = +30 s (decided once the taps stop).
+    var taps by remember { mutableStateOf(0) }
+    var tapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var jumpHint by remember { mutableStateOf<String?>(null) }
     val h = hueFor(track.title)
     val glowA = Color.hsv(h, 0.6f, 0.8f)
     val glowB = Color.hsv((h + 60f) % 360f, 0.7f, 0.6f)
@@ -318,10 +324,36 @@ fun NowPlaying(
 
             Spacer(Modifier.weight(1f))
 
-            // Cover: swipe left for next, right for the previous song.
+            // Cover: swipe left for next, right for the previous song; double-tap +10 s, triple-tap +30 s,
+            // long-press for the song's information.
             Box(
                 Modifier
                     .size(330.dp)
+                    .pointerInput(track.id) {
+                        detectTapGestures(
+                            onTap = {
+                                taps++
+                                tapJob?.cancel()
+                                tapJob = scope.launch {
+                                    kotlinx.coroutines.delay(300)
+                                    val n = taps
+                                    taps = 0
+                                    val by = when {
+                                        n >= 3 -> 30_000L
+                                        n == 2 -> 10_000L
+                                        else -> 0L
+                                    }
+                                    if (by > 0) {
+                                        onSeekBy(by)
+                                        jumpHint = "+${by / 1000} s"
+                                        kotlinx.coroutines.delay(700)
+                                        jumpHint = null
+                                    }
+                                }
+                            },
+                            onLongPress = { onInfo() },
+                        )
+                    }
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
@@ -370,6 +402,14 @@ fun NowPlaying(
                         }
                         .shadow(40.dp, RoundedCornerShape(32.dp), ambientColor = glowA, spotColor = glowA),
                 )
+                jumpHint?.let { h ->
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Ink.copy(alpha = 0.7f))
+                            .padding(horizontal = 18.dp, vertical = 8.dp)
+                    ) { Text(h, color = TextHi, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                }
             }
 
             Spacer(Modifier.weight(1f))

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -80,6 +81,7 @@ fun TrackMenu(
     onRename: () -> Unit = {},
     nudge: Int = 0,
     onNudge: (Int) -> Unit = {},
+    onRemoveFromQueue: (() -> Unit)? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
@@ -93,7 +95,7 @@ fun TrackMenu(
                 }
             }
             MenuItem(Icons.Rounded.QueuePlayNext, "Play next") { onPlayNext(); onDismiss() }
-            MenuItem(Icons.Rounded.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
+            if (onRemoveFromQueue == null) MenuItem(Icons.Rounded.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
             MenuItem(Icons.Rounded.PlaylistAdd, "Add to playlist…") { onDismiss(); onAddToPlaylist() }
             MenuItem(
                 if (isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -122,6 +124,9 @@ fun TrackMenu(
             }
             MenuItem(Icons.Rounded.Info, "Information") { onDismiss(); onInfo() }
             MenuItem(Icons.Rounded.Edit, "Rename file…") { onDismiss(); onRename() }
+            if (onRemoveFromQueue != null) {
+                MenuItem(Icons.Rounded.RemoveCircleOutline, "Remove from queue") { onRemoveFromQueue(); onDismiss() }
+            }
             if (fromPlaylist != null) {
                 MenuItem(Icons.Rounded.RemoveCircleOutline, "Remove from ${fromPlaylist.name}") {
                     onRemoveFromPlaylist(); onDismiss()
@@ -354,7 +359,7 @@ private fun FolderRow(name: String, count: Int, depth: Int, selected: Boolean, o
 /** One row of the play queue: its index in the player, and the track (if still on the phone). */
 data class QueueEntry(val index: Int, val track: Track?)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun QueueSheet(
     entries: List<QueueEntry>,
@@ -362,6 +367,7 @@ fun QueueSheet(
     isPlaying: Boolean,
     onJump: (Int) -> Unit,
     onRemove: (Int) -> Unit,
+    onMenu: (Int, Track) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
 ) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (currentPos - 2).coerceAtLeast(0))
@@ -382,7 +388,10 @@ fun QueueSheet(
                         .fillMaxWidth()
                         .alpha(if (pos < currentPos) 0.5f else 1f)
                         .background(if (isCurrent) Coral.copy(alpha = 0.10f) else Color.Transparent)
-                        .clickable { onJump(e.index) }
+                        .combinedClickable(
+                            onClick = { onJump(e.index) },
+                            onLongClick = { e.track?.let { onMenu(e.index, it) } },
+                        )
                         .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

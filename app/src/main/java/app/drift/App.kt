@@ -109,7 +109,7 @@ import kotlinx.coroutines.withContext
 enum class Tab { Playlists, Recent, Fav, Popular }
 
 /** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
-data class MenuTarget(val track: Track, val playlistId: String?)
+data class MenuTarget(val track: Track, val playlistId: String?, val queueIndex: Int? = null)
 
 private fun neededPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= 33) {
@@ -717,6 +717,14 @@ fun DriftApp(controller: MediaController?) {
                     sparkle = Scores.earned(current.key, current.key in favKeys, current.key in listKeys) >= sparkleAt,
                     upNext = upNext,
                     onQueue = { showQueue = true },
+                    onSeekBy = { by ->
+                        controller?.let { c ->
+                            val d = c.duration
+                            val to = c.currentPosition + by
+                            c.seekTo(if (d > 0) to.coerceAtMost(d - 1000) else to)
+                        }
+                    },
+                    onInfo = { infoFor = current },
                 )
             }
         }
@@ -731,8 +739,18 @@ fun DriftApp(controller: MediaController?) {
             isFavourite = store.isFavourite(t),
             fromPlaylist = fromPlaylist,
             onDismiss = { menuFor = null },
-            onPlayNext = { playNext(t) },
+            onPlayNext = {
+                val qi = target.queueIndex
+                val c = controller
+                if (qi != null && c != null) {
+                    // Already in the queue: move it up rather than adding it twice.
+                    val cur = c.currentMediaItemIndex
+                    if (qi != cur) c.moveMediaItem(qi, if (qi < cur) cur else cur + 1)
+                    toast("Playing next")
+                } else playNext(t)
+            },
             onAddToQueue = { addToQueue(t) },
+            onRemoveFromQueue = target.queueIndex?.let { qi -> { controller?.removeMediaItem(qi); Unit } },
             onAddToPlaylist = { pickPlaylistFor = listOf(t) },
             onFavourite = {
                 val fav = store.toggleFavourite(t)
@@ -858,6 +876,7 @@ fun DriftApp(controller: MediaController?) {
                 controller.play()
             },
             onRemove = { i -> controller.removeMediaItem(i) },
+            onMenu = { i, t -> menuFor = MenuTarget(t, null, queueIndex = i) },
             onDismiss = { showQueue = false },
         )
     }
