@@ -193,7 +193,14 @@ fun NowPlaying(
     }
 
     // The song's shape, measured once and remembered; the next song is measured ahead of time.
-    val wave by produceState<Wave?>(null, track.key) { value = WaveStore.get(context, track) }
+    val wave by produceState<Wave?>(null, track.key) {
+        // A song can be waiting behind others being measured; try again rather than giving up for good.
+        repeat(4) {
+            value = WaveStore.get(context, track)
+            if (value != null) return@produceState
+            kotlinx.coroutines.delay(5_000)
+        }
+    }
     LaunchedEffect(upNext?.key) { upNext?.let { WaveStore.get(context, it) } }
 
     // Little heart burst: always when you ♥ a song, sometimes when a favourite starts.

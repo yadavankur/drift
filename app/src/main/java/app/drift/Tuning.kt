@@ -235,6 +235,19 @@ fun TuningScreen(
                 onChange(rules.copy(rareRatio = it.toDouble()))
             }
 
+            Section("Or…")
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Plain random shuffle", color = TextHi)
+                    Text("Ignore the learning above. Your history keeps counting.", color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = rules.plain,
+                    onCheckedChange = { onChange(rules.copy(plain = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                )
+            }
+
             Section("Transitions")
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -269,25 +282,15 @@ fun TuningScreen(
                 }
                 TextButton(onClick = {
                     val ver = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-                    val text = "Drift $ver fade log\n\n" + log.joinToString("\n\n")
+                    val settings = "Settings: sweet fades ${if (rules.fades) "on" else "off"} · trim up to ${rules.maxFadeSec.roundToInt()} s · " +
+                        "overlap ${if (rules.overlapSec < 0.5) "off" else "${rules.overlapSec.roundToInt()} s"}"
+                    val text = "Drift $ver fade log\n$settings\n\n" + log.joinToString("\n\n")
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
                     context.startActivity(android.content.Intent.createChooser(send, "Share fade log"))
                 }) { Text("Share", color = Coral) }
             }
 
-            Section("Or…")
-            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Plain random shuffle", color = TextHi)
-                    Text("Ignore everything above. Your history keeps counting.", color = Mist, style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(
-                    checked = rules.plain,
-                    onCheckedChange = { onChange(rules.copy(plain = it)) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
-                )
-            }
             Spacer(Modifier.height(16.dp))
             Box(
                 Modifier

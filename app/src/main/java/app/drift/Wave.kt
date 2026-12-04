@@ -85,6 +85,8 @@ object WaveStore {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Wave>?) = size > 64
     }
     private val lock = Mutex()
+    /** Why a song couldn't be measured (by key), for the fade log. */
+    val problems = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private fun file(context: Context, key: String): File {
         val dir = File(context.cacheDir, "waves").apply { mkdirs() }
@@ -98,7 +100,10 @@ object WaveStore {
             val f = file(context, t.key)
             val w = (if (f.exists()) runCatching { Wave.read(f.readBytes()) }.getOrNull() else null)
                 ?: analyse(context, t)?.also { w -> runCatching { f.writeBytes(w.bytes()) } }
-            if (w != null) synchronized(mem) { mem[t.key] = w }
+            if (w != null) {
+                synchronized(mem) { mem[t.key] = w }
+                problems.remove(t.key)
+            }
             w
         }
     }
@@ -110,12 +115,12 @@ object WaveStore {
             ex.setDataSource(context, t.uri, null)
             val ti = (0 until ex.trackCount).firstOrNull {
                 ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: return null
+            } ?: return null.also { problems[t.key] = "no audio track found" }
             ex.selectTrack(ti)
             val fmt = ex.getTrackFormat(ti)
             val durUs = (if (fmt.containsKey(MediaFormat.KEY_DURATION)) fmt.getLong(MediaFormat.KEY_DURATION) else 0L)
                 .takeIf { it > 0 } ?: (t.durationMs * 1000)
-            if (durUs <= 0) return null
+            if (durUs <= 0) return null.also { problems[t.key] = "unknown length" }
             val c = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
             codec = c
             c.configure(fmt, null, null, 0)
@@ -141,7 +146,9 @@ object WaveStore {
             var outputDone = false
             val started = SystemClock.elapsedRealtime()
             while (!outputDone) {
-                if (SystemClock.elapsedRealtime() - started > 25_000) return null
+                if (SystemClock.elapsedRealtime() - started > 90_000) return null.also {
+                    problems[t.key] = "measuring took over 90 s (${fmt.getString(MediaFormat.KEY_MIME)}, ${sr} Hz)"
+                }
                 if (!inputDone) {
                     val i = c.dequeueInputBuffer(10_000)
                     if (i >= 0) {
@@ -201,7 +208,7 @@ object WaveStore {
 
             val rms = Array(3) { band -> DoubleArray(COLS) { i -> if (count[i] > 0) sqrt(acc[band][i] / count[i]) else 0.0 } }
             val loud = DoubleArray(COLS) { i -> sqrt(rms[0][i] * rms[0][i] + rms[1][i] * rms[1][i] + rms[2][i] * rms[2][i]) }
-            val maxLoud = loud.maxOrNull()?.takeIf { it > 0 } ?: return null
+            val maxLoud = loud.maxOrNull()?.takeIf { it > 0 } ?: return null.also { problems[t.key] = "decoded only silence" }
             val mean = DoubleArray(3) { band -> rms[band].average().takeIf { it > 0 } ?: 1.0 }
             val trace = DoubleArray(fineN) { if (fineCount[it] > 0) sqrt(fine[it] / fineCount[it]) else 0.0 }
             val body = trace.filter { it > 0 }.sorted().let { if (it.isEmpty()) 0.0 else it[(it.size * 3) / 4] }
@@ -226,6 +233,7 @@ object WaveStore {
                 },
             )
         } catch (e: Exception) {
+            problems[t.key] = "couldn't decode: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()
             return null
         } finally {
             runCatching { codec?.stop() }

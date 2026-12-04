@@ -142,11 +142,11 @@ class SweetFades(private val context: Context, private val exo: ExoPlayer) : Pla
             val handAt = (cut - overlap).coerceAtLeast(pos)
             val length = cut - handAt
             // Get the ghost ready a few seconds early, parked where the hand-over happens.
-            if (pos >= handAt - 4000 && ghostReadyFor != currentId) prepareGhost(handAt)
+            if (pos >= handAt - 10_000 && ghostReadyFor != currentId) prepareGhost(handAt)
             if (pos >= handAt - 150 && length >= 500) {
                 val g = ghost
                 if (g != null && ghostReadyFor == currentId && g.playbackState == Player.STATE_READY) {
-                    crossOver(g, length, cut)
+                    crossOver(g, length, cut, planned = (cut - (cut - overlap).coerceAtLeast(0)))
                     return
                 }
             }
@@ -189,10 +189,11 @@ class SweetFades(private val context: Context, private val exo: ExoPlayer) : Pla
         ghostReadyFor = currentId
     }
 
-    private fun crossOver(g: ExoPlayer, length: Long, cut: Long) {
+    private fun crossOver(g: ExoPlayer, length: Long, cut: Long, planned: Long) {
         crossing = true
         val dur = exo.duration
-        outcome = "trimmed at ${clock(cut)} of ${clock(dur)}, next song came in ${sec((length).toInt())} early"
+        outcome = "trimmed at ${clock(cut)} of ${clock(dur)}, next song came in ${sec((length).toInt())} early" +
+            if (planned - length > 300) " (wanted ${sec(planned.toInt())}: started late)" else ""
         // Line the ghost up with where the song is right now, then hand over.
         val pos = exo.currentPosition
         if (abs(g.currentPosition - pos) > 120) g.seekTo(pos)
@@ -236,7 +237,8 @@ class SweetFades(private val context: Context, private val exo: ExoPlayer) : Pla
         val lines = mutableListOf<String>()
         lines += "$title (${clock(dur)})"
         if (w == null) {
-            lines += "not measured in time"
+            val key = trackOf(id)?.key
+            lines += "not measured: " + (key?.let { WaveStore.problems[it] } ?: "still measuring when it ended")
         } else {
             lines += buildString {
                 append(if (introSkipped > 0) "skipped ${sec(introSkipped)} of silence at the start" else "music starts straight away")
