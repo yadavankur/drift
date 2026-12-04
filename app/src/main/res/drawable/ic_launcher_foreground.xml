@@ -4,22 +4,34 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FF7A45"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:pathData="M32,44 Q40,36 48,44 T64,44 T76,44" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFC069"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:pathData="M32,56 Q40,48 48,56 T64,56 T76,56" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#6FE3D0"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:pathData="M32,68 Q40,60 48,68 T64,68 T76,68" />
+    <!--
+      Concept A: official wave paths and stroke (width 5, round caps) scaled 1.9×
+      about the wave centre (54, 56). Visual width is ~86% of the 108 dp canvas.
+      Adaptive masks crop the outer 18 dp; a circle is the tightest common mask
+      and still clears the caps by ~2.6 dp. See art/launcher-mask-preview.png.
+    -->
+    <group
+        android:pivotX="54"
+        android:pivotY="56"
+        android:scaleX="1.9"
+        android:scaleY="1.9">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF7A45"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:pathData="M32,44 Q40,36 48,44 T64,44 T76,44" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFC069"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:pathData="M32,56 Q40,48 48,56 T64,56 T76,56" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#6FE3D0"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:pathData="M32,68 Q40,60 48,68 T64,68 T76,68" />
+    </group>
 </vector>
