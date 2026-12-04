@@ -162,6 +162,7 @@ class PlaylistStore private constructor(context: Context) {
         get(Profiles.favId())?.entries?.any { it.key == track.key || it.trackId == track.id } == true
 
     fun toggleFavourite(track: Track): Boolean {
+        if (track.key.startsWith("uri:")) return false // opened file, not in the library
         val now = !isFavourite(track)
         if (now) add(Profiles.favId(), listOf(track)) else remove(Profiles.favId(), track)
         return now

@@ -43,6 +43,7 @@ object PlayStats {
     }
 
     fun record(key: String) {
+        if (key.startsWith("uri:")) return // opened from another app, not in the library
         val now = System.currentTimeMillis()
         total[key] = (total[key] ?: 0) + 1
         recent.getOrPut(key) { mutableListOf() }.add(now)

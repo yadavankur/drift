@@ -216,7 +216,11 @@ object Scores {
     // ---------- events ----------
 
     /** A song started playing: resets its missed-you bonus and uses up any lucky boost. */
+    /** A file opened from another app, not part of the library: nothing is learned from it. */
+    private fun outside(k: String) = k.startsWith("uri:")
+
     fun presented(k: String): Presented {
+        if (outside(k)) return Presented(firstTime = false, wasLucky = false)
         touch()
         val prev = last[k]
         val first = prev == null || dayCount - prev >= WINDOW
@@ -229,6 +233,7 @@ object Scores {
     }
 
     fun finished(k: String, wasLucky: Boolean, firstTime: Boolean) {
+        if (outside(k)) return
         fin[k] = finishes(k) + 1
         if (wasLucky) bonus[k] = (bonus[k] ?: 0) + 1
         if (firstTime) candidates.add(k)
@@ -236,12 +241,14 @@ object Scores {
     }
 
     fun skipped(k: String) {
+        if (outside(k)) return
         skips[k] = skipCount(k) + 1
         changed()
     }
 
     /** Went straight back to a song just skipped: undo that skip. */
     fun refund(k: String) {
+        if (outside(k)) return
         skips[k] = (skipCount(k) - 1).coerceAtLeast(0)
         changed()
     }

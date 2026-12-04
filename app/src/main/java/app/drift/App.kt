@@ -148,7 +148,8 @@ fun DriftApp(controller: MediaController?) {
     var braveName by remember { mutableStateOf(BraveName.roll()) }
     var showTuning by remember { mutableStateOf(false) }
     var animations by remember { mutableStateOf(prefs.getBoolean("animations", true)) }
-    var logoIcon by remember { mutableStateOf(prefs.getBoolean("logo_icon", false)) }
+    // The logo always starts as the wordmark (#9); a double-tap swaps it for this session only.
+    var logoIcon by remember { mutableStateOf(false) }
     var rewind by remember { mutableStateOf<RewindCard?>(null) }
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -444,7 +445,17 @@ fun DriftApp(controller: MediaController?) {
 
     val lastId = remember(controller) { prefs.getString("last_id", null) }
     val resumeTrack = lastId?.let { byId[it] }
-    val current = currentId?.let { byId[it] }
+    val current = currentId?.let { id ->
+        byId[id] ?: if (id.startsWith("uri:")) {
+            val md = controller?.currentMediaItem?.mediaMetadata
+            val t = md?.title?.toString() ?: "Opened file"
+            Track(
+                id = -1L, title = t, subtitle = "Opened file", search = t.lowercase(), durationMs = 0L,
+                addedSec = 0L, uri = android.net.Uri.parse(id.removePrefix("uri:")), folder = "",
+                fileName = t, sizeBytes = 0L, mime = "audio/*", key = id,
+            )
+        } else null
+    }
     val showResume = !resumeDismissed && current == null && resumeTrack != null && controller != null
 
     BackHandler(enabled = openPlaylist != null) { openPlaylist = null }
@@ -466,11 +477,9 @@ fun DriftApp(controller: MediaController?) {
                 logoIcon = logoIcon,
                 onLogoDoubleTap = {
                     logoIcon = true
-                    prefs.edit().putBoolean("logo_icon", true).apply()
                 },
                 onIconLongPress = {
                     logoIcon = false
-                    prefs.edit().putBoolean("logo_icon", false).apply()
                 },
                 profileNames = Profiles.names.toList(),
                 currentProfile = Profiles.current.intValue,
@@ -482,6 +491,36 @@ fun DriftApp(controller: MediaController?) {
                 onIconDoubleTap = {
                     braveName = BraveName.roll()
                     rewind = Rewind.pick(allTracks, store, rewind)
+                },
+                onRescan = {
+                    // Files copied in by other apps (e.g. Termux) aren't in Android's media index
+                    // until something asks for them to be scanned.
+                    val base = (baseFolder ?: "Music/").trimEnd('/')
+                    val dir = java.io.File(android.os.Environment.getExternalStorageDirectory(), base)
+                    val paths = buildList {
+                        add(dir.absolutePath)
+                        // Only files Drift doesn't already know, so a big library rescans fast.
+                        val root = android.os.Environment.getExternalStorageDirectory()
+                        val known = allTracks.map { (it.folder + it.fileName).lowercase() }.toHashSet()
+                        runCatching {
+                            dir.walkTopDown().filter { it.isFile }
+                                .filter { it.relativeTo(root).path.lowercase() !in known }
+                                .forEach { add(it.absolutePath) }
+                        }
+                    }.toTypedArray()
+                    toast("Rescanning ${base}…")
+                    var left = paths.size
+                    val main = android.os.Handler(android.os.Looper.getMainLooper())
+                    android.media.MediaScannerConnection.scanFile(context, paths, null) { _, _ ->
+                        main.post {
+                            left--
+                            if (left == 0) {
+                                Catalog.invalidate()
+                                scanKey++
+                                toast("Library rescanned")
+                            }
+                        }
+                    }
                 },
                 onTogglePlain = {
                     Scores.setRules(Scores.rules.copy(plain = !plainShuffle))
@@ -945,6 +984,7 @@ internal fun Header(
     onFolders: () -> Unit,
     plainShuffle: Boolean,
     onTogglePlain: () -> Unit,
+    onRescan: () -> Unit = {},
     animations: Boolean = true,
     onToggleAnimations: () -> Unit = {},
     logoIcon: Boolean = false,
@@ -1064,6 +1104,13 @@ internal fun Header(
                     )
                     HorizontalDivider(color = Mist.copy(alpha = 0.2f))
                 }
+                DropdownMenuItem(
+                    text = { Text("Rescan music folder", color = TextHi) },
+                    onClick = {
+                        onRescan()
+                        menu = false
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text("Plain random shuffle", color = TextHi) },
                     trailingIcon = {
