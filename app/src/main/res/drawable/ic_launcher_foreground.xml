@@ -6,7 +6,7 @@
     android:viewportHeight="108">
     <!--
       Concept A: official wave paths and stroke (width 5, round caps) scaled 1.9×
-      about the wave centre (54, 56). Visual width is ~86% of the 108 dp canvas.
+      about the wave centre (54, 56), then moved up 2 dp so it sits on the canvas centre (circle clearance ~1.6 dp). Visual width is ~86% of the 108 dp canvas.
       Adaptive masks crop the outer 18 dp; a circle is the tightest common mask
       and still clears the caps by ~2.6 dp. See art/launcher-mask-preview.png.
     -->
@@ -14,7 +14,8 @@
         android:pivotX="54"
         android:pivotY="56"
         android:scaleX="1.9"
-        android:scaleY="1.9">
+        android:scaleY="1.9"
+        android:translateY="-2">
         <path
             android:fillColor="#00000000"
             android:strokeColor="#FF7A45"
