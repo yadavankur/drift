@@ -316,7 +316,9 @@ class PlaybackService : MediaLibraryService() {
                     s.notifyChildrenChanged(id, Int.MAX_VALUE, null)
                 }
             }
-        }.also { Profiles.addListener(it) }
+            Unit
+        }
+        profileListener?.let { Profiles.addListener(it) }
     }
 
     private fun paged(list: List<MediaItem>, page: Int, pageSize: Int): List<MediaItem> {
