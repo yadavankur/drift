@@ -38,7 +38,7 @@ Most music players shuffle at random. Drift pays attention instead. Songs you pl
 Drift isn't on the Play Store. Each update is built automatically on GitHub:
 
 1. Open the latest [**Build APK**](https://github.com/yadavankur/drift/actions/workflows/build.yml) run.
-2. Download **drift-apk**, unzip it and open the file to install.
+2. Download the newest **drift-…** file (named by version, date and time), unzip it and open the file to install.
 3. New versions install over the old one. Your playlists and listening history are kept.
 
 ## Using it in the car

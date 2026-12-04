@@ -20,23 +20,34 @@ jobs:
         with:
           gradle-version: 8.9
 
+      # Name every build by version and Sydney date/time, e.g. drift-0.16.0-2026-12-04-1650,
+      # so downloads are easy to tell apart.
+      - name: Build name
+        run: |
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "BUILD_NAME=drift-$v-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M)" >> "$GITHUB_ENV"
+
       - name: Build release APK (small)
         id: release
         continue-on-error: true
-        run: gradle assembleRelease --stacktrace
+        run: |
+          gradle assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$BUILD_NAME.apk"
 
       - uses: actions/upload-artifact@v4
         if: steps.release.outcome == 'success'
         with:
-          name: drift-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: ${{ env.BUILD_NAME }}
+          path: ${{ env.BUILD_NAME }}.apk
 
       - name: Build debug APK (fallback)
         if: steps.release.outcome != 'success'
-        run: gradle assembleDebug --stacktrace
+        run: |
+          gradle assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk "$BUILD_NAME-debug.apk"
 
       - uses: actions/upload-artifact@v4
         if: steps.release.outcome != 'success'
         with:
-          name: drift-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ env.BUILD_NAME }}-debug
+          path: ${{ env.BUILD_NAME }}-debug.apk
