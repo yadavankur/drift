@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!--
+      T2: official wave paths and stroke (width 5, round caps); mid wave
+      lengthened to x=28.915..79.085 so it spans the centre chord.
+      Scaled 1.867× about the wave centre (54, 56), rotated 45° (backslash),
+      then moved up 2 dp so it sits on the canvas centre — the same
+      centring pattern as 4579b4c. Caps clear a Pixel circle mask of
+      radius 54 by ~2.5 dp.
+    -->
+    <group
+        android:pivotX="54"
+        android:pivotY="56"
+        android:scaleX="1.867"
+        android:scaleY="1.867"
+        android:rotation="45"
+        android:translateY="-2">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF7A45"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:pathData="M32,44 Q40,36 48,44 T64,44 T76,44" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFC069"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:pathData="M28.915,56.000 Q40.000,48.000 48.000,56.000 Q56.000,64.000 64.000,56.000 Q72.000,48.000 79.085,56.000" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#6FE3D0"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:pathData="M32,68 Q40,60 48,68 T64,68 T76,68" />
+    </group>
+</vector>
