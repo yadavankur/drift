@@ -353,15 +353,54 @@
 
   /* 05–07: gestures, profiles, casting */
   .life { padding: 18px; }
-  .cover-swipe { position: relative; width: 168px; height: 168px; margin: 2px auto 0; }
-  .cover-art { width: 100%; height: 100%; border-radius: 22px; display: grid; place-items: center;
-    font-size: 54px; font-weight: 900; color: #fff; letter-spacing: -1px;
-    background: linear-gradient(135deg, #7c6cf0, #7a2a8f); box-shadow: 0 16px 36px -16px #7c6cf0; }
-  .cover-swipe .swipe { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .swipe-move { animation: cover-swipe 2.8s ease-in-out infinite; }
-  @keyframes cover-swipe {
-    0%, 100% { transform: translateX(12px); }
-    50% { transform: translateX(-18px); }
+  .cover-swipe { position: relative; width: 168px; margin: 2px auto 0; }
+  .cover-hand-slot { position: relative; width: 168px; height: 168px; padding-bottom: 44px; box-sizing: content-box; }
+  .cover-swipe .swipe { position: absolute; left: -16px; top: 14px; width: 200px; height: 240px; overflow: visible; pointer-events: none; }
+  .swipe-behind { z-index: 1; }
+  .cover-stage { position: relative; z-index: 2; width: 168px; height: 168px; border-radius: 22px; overflow: hidden;
+    box-shadow: 0 16px 36px -16px #7c6cf0; border: 1px solid rgba(236,239,245,.34); }
+  .cover { position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 54px; font-weight: 900; color: rgba(255,255,255,.92); letter-spacing: -1px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    animation: swipe-cover 6.4s infinite; }
+  .cover .ini { line-height: 1; }
+  .cover.c1 { background: linear-gradient(135deg, #7c6cf0, #7a2a8f); }
+  .cover.c2 { background: linear-gradient(135deg, #FF7A45, #FFC069); animation-delay: -3.2s; }
+  .swipe-front { z-index: 3; }
+  .swipe-actor { transform-box: view-box; transform-origin: 50% 16.667%; animation: swipe-hand 3.2s infinite; }
+  .press-ring { transform-box: fill-box; transform-origin: 50% 50%; animation: swipe-ring 3.2s infinite; }
+  .index-pressed { animation: swipe-index-pressed 3.2s infinite; }
+  .index-lifted { animation: swipe-index-lifted 3.2s infinite; }
+  @keyframes swipe-hand {
+    0%   { opacity: 0; transform: translate(-12px, 16px); animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+    12%  { opacity: 1; transform: translate(-10px, 4px);  animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+    20%  { opacity: 1; transform: translate(-8px, 0) scale(.97); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+    48%  { opacity: 1; transform: translate(36px, 2px) scale(.97); animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+    58%  { opacity: 1; transform: translate(42px, -18px) scale(1); animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+    75%  { opacity: 0; transform: translate(46px, -38px) scale(1); animation-timing-function: linear; }
+    100% { opacity: 0; transform: translate(-12px, 16px); }
+  }
+  @keyframes swipe-ring {
+    0%, 12%      { opacity: 0; transform: scale(.7); animation-timing-function: cubic-bezier(.22, 1.4, .36, 1); }
+    20%          { opacity: 1; transform: scale(1.06); animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+    24%, 48%     { opacity: 1; transform: scale(1); animation-timing-function: cubic-bezier(.4, 0, 1, 1); }
+    58%, 100%    { opacity: 0; transform: scale(1.08); }
+  }
+  @keyframes swipe-index-pressed {
+    0%, 48%  { opacity: 1; animation-timing-function: cubic-bezier(.4, 0, 1, 1); }
+    58%, 100%{ opacity: 0; }
+  }
+  @keyframes swipe-index-lifted {
+    0%, 48%  { opacity: 0; animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+    58%, 75% { opacity: 1; animation-timing-function: cubic-bezier(.4, 0, 1, 1); }
+    85%, 100%{ opacity: 0; }
+  }
+  @keyframes swipe-cover {
+    0%, 10%        { transform: translateX(0); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+    24%            { transform: translateX(28px); animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+    37.5%, 50%     { transform: translateX(130%); }
+    50.01%, 74%    { transform: translateX(-130%); animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+    87.5%, 100%    { transform: translateX(0); }
   }
   .people { display: flex; gap: 8px; }
   .person { flex: 1; min-width: 0; text-align: center; background: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 14px 6px 12px; }
@@ -383,7 +422,13 @@
   @media (prefers-reduced-motion: reduce) {
     .xfade-stage .playhead { animation: none !important; }
     .xfade-stage .playhead { transform: translateX(50%); }
-    .swipe-move { animation: none !important; }
+    .swipe-actor { animation: none !important; opacity: 1; transform: translate(-8px, 0) scale(.97); }
+    .press-ring { animation: none !important; opacity: 1; transform: scale(1); }
+    .index-pressed { animation: none !important; opacity: 1; }
+    .index-lifted { animation: none !important; opacity: 0; }
+    .cover { animation: none !important; }
+    .cover.c1 { transform: none; }
+    .cover.c2 { transform: translateX(-130%); }
   }
 </style>
 </head>
@@ -595,31 +640,32 @@
       </div>
       <div class="card life">
         <div class="cover-swipe" role="img" aria-label="Swiping the album art skips to the next song">
-          <div class="cover-art">SP</div>
-          <svg class="swipe" viewBox="0 0 168 168" fill="none" aria-hidden="true">
+          <div class="cover-hand-slot">
+          <div class="cover-stage">
+            <div class="cover c1"><span class="ini">SP</span></div>
+            <div class="cover c2"><span class="ini">NH</span></div>
+          </div>
+          <svg class="swipe swipe-front" viewBox="0 0 200 240" fill="none" aria-hidden="true" overflow="visible">
             <defs>
-              <linearGradient id="trail" x1="148" y1="120" x2="36" y2="84">
-                <stop offset="0" stop-color="#ECEFF5" stop-opacity="0"/>
-                <stop offset=".45" stop-color="#ECEFF5" stop-opacity=".28"/>
-                <stop offset="1" stop-color="#ECEFF5" stop-opacity="0"/>
-              </linearGradient>
+              <filter id="swipeRingGlow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="blur"/>
+                <feColorMatrix in="blur" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.58 0" result="glow"/>
+                <feMerge>
+                  <feMergeNode in="glow"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
             </defs>
-            <g class="swipe-move">
-              <rect x="34" y="98" width="100" height="12" rx="6" fill="url(#trail)" transform="rotate(-30 84 104)"/>
-              <g opacity=".2" transform="translate(22 7)"><use href="#finger"/></g>
-              <g opacity=".4" transform="translate(11 3.5)"><use href="#finger"/></g>
-              <g id="finger" fill="rgba(236,239,245,.08)" stroke="#ECEFF5" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
-                <g transform="translate(100 112) rotate(-32)">
-                  <!-- index finger, tip at the top -->
-                  <rect x="-8" y="-58" width="16" height="80" rx="8"/>
-                  <!-- thumb, branching right -->
-                  <rect x="0" y="-10" width="15" height="36" rx="7.5" transform="rotate(52 2 6)"/>
+            <g class="swipe-actor">
+              <g transform="translate(100 40)">
+                <image href="screens/hand.webp" x="-14" y="-21" width="100" height="103" preserveAspectRatio="xMidYMid meet"/>
+                <g class="press-ring" transform="translate(0 -1)" filter="url(#swipeRingGlow)">
+                  <circle r="22.5" fill="none" stroke="#FFF" stroke-width="4.8"/>
                 </g>
               </g>
-              <path d="M48 80l-16 5 16 5" stroke="#6FE3D0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
-              <path d="M34 85h22" stroke="#6FE3D0" stroke-width="2" stroke-linecap="round" opacity=".5"/>
             </g>
           </svg>
+          </div>
         </div>
       </div>
     </article>
@@ -632,7 +678,7 @@
       <p>Each person's shuffle learns only from them and has its own ♥ Favourites. Everyone else's Favourites show up as playlists named after them. Playlists you make are shared.</p>
       </div>
       <div class="card life">
-        <div class="label">Example family</div>
+        <div class="label">Personalised to your family</div>
         <div class="people">
           <div class="person">
             <div class="avatar" style="background:linear-gradient(135deg,#FF7A45,#FFC069)">M</div>
