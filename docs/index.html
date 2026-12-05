@@ -64,7 +64,7 @@
   }
 
   /* sections */
-  section.feature { padding: 88px 0; border-top: 1px solid var(--line); }
+  section.feature { padding: 88px 0; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
   .feature .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
   .feature.flip .copy { order: 2; }
   .feature .grid > * { min-width: 0; }
@@ -350,9 +350,40 @@
   @media (max-width: 820px) {
     .pair { grid-template-columns: 1fr; gap: 40px; }
   }
+
+  /* 05–07: gestures, profiles, casting */
+  .life { padding: 18px; }
+  .cover-swipe { position: relative; width: 168px; height: 168px; margin: 2px auto 0; }
+  .cover-art { width: 100%; height: 100%; border-radius: 22px; display: grid; place-items: center;
+    font-size: 54px; font-weight: 900; color: #fff; letter-spacing: -1px;
+    background: linear-gradient(135deg, #7c6cf0, #7a2a8f); box-shadow: 0 16px 36px -16px #7c6cf0; }
+  .cover-swipe .swipe { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .swipe-move { animation: cover-swipe 2.8s ease-in-out infinite; }
+  @keyframes cover-swipe {
+    0%, 100% { transform: translateX(12px); }
+    50% { transform: translateX(-18px); }
+  }
+  .people { display: flex; gap: 8px; }
+  .person { flex: 1; min-width: 0; text-align: center; background: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 14px 6px 12px; }
+  .person.on { border-color: var(--foam); }
+  .person .avatar { width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 8px; display: grid; place-items: center;
+    font-weight: 800; font-size: 16px; color: var(--ink); letter-spacing: -.3px; }
+  .person b { display: block; font-size: 13.5px; font-weight: 700; }
+  .person .vibe { display: block; color: var(--mist); font-size: 11px; line-height: 1.3; margin-top: 2px; }
+  .person .listening { display: block; color: var(--foam); font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; margin-top: 6px; }
+  .cast-demo { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 4px 4px; }
+  .cast-phone, .cast-tv { background: var(--ink); border: 1px solid var(--line); position: relative; flex-shrink: 0; }
+  .cast-phone { width: 28px; height: 50px; border-radius: 7px; }
+  .cast-phone::after { content:""; position: absolute; left: 50%; bottom: 4px; width: 8px; height: 2px; border-radius: 2px; background: var(--line); transform: translateX(-50%); }
+  .cast-tv { width: 64px; height: 42px; border-radius: 6px; }
+  .cast-tv::after { content:""; position: absolute; left: 50%; bottom: -6px; width: 22px; height: 4px; border-radius: 0 0 3px 3px; background: var(--line); transform: translateX(-50%); }
+  .cast-icon { width: 72px; height: 72px; color: var(--foam); flex-shrink: 0; display: block; }
+  .cast-cap { text-align: center; color: var(--mist); font-size: 12px; margin-top: 8px; }
+
   @media (prefers-reduced-motion: reduce) {
     .xfade-stage .playhead { animation: none !important; }
     .xfade-stage .playhead { transform: translateX(50%); }
+    .swipe-move { animation: none !important; }
   }
 </style>
 </head>
@@ -382,7 +413,7 @@
         <a class="btn ghost" href="https://github.com/yadavankur/drift">View the code</a>
       </div>
       <p class="fine">Free and open source · No account · Nothing leaves your phone</p>
-      <p class="fine" style="margin-top:6px">Latest: <a href="#see">v0.12</a> · the waveform, a new shuffle engine and settings for the brave</p>
+      <p class="fine" style="margin-top:6px">Latest: <a href="#now">v0.19</a> · listener profiles, Chromecast, cover gestures and sweet fades</p>
     </div>
     <div class="phone"><div class="chip a">▶ finished · weight ↑</div><div class="chip b">⏭ skipped · weight ↓</div><div class="tilt" id="tilt"><div class="np">
         <div class="np-top"><span>⌄</span><span class="np-tag">/Long drive//OST/</span><span>≡+</span></div>
@@ -407,7 +438,7 @@
       <div class="num">01</div>
       <h2>A shuffle that <span class="grad">shows its work.</span></h2>
       <p>Every "smart" shuffle is a black box. Drift's is an equation you can read.</p>
-      <p><strong>Play it to the end and it rises. Skip it early and it sinks.</strong> Tap any song for the breakdown, or push it up or down with + and −.</p>
+      <p><strong>Play it to the end and it rises. Skip it early and it sinks.</strong> Tap any song for the breakdown, or push it up or down with + and − — the current score sits right next to Nudge.</p>
       </div>
       <div class="card">
         <div class="song">
@@ -511,10 +542,8 @@
     <article class="fade-tile rv d1">
       <div class="tile-head">
         <h2>Sweet <span class="grad">fades.</span></h2>
-        <!-- coming-soon-badge: delete the next line when Sweet fades step 2 (true overlap) ships -->
-        <span class="soon-badge">Coming soon</span>
       </div>
-      <p>Quiet starts and endings are already trimmed. Next: a music-aware overlap. <strong>If a song ends with a bang, it plays through.</strong> If it already fades out, the next one comes in early.</p>
+      <p>Songs always play to their natural end — nothing is trimmed. Once an ending stays below −50 dB, the next song starts underneath it, for at most 8 seconds. <strong>If a song ends with a bang, it plays through.</strong> Silent starts are skipped, and pressing next fades softly.</p>
       <div class="card">
         <div class="xfades">
           <div>
@@ -546,9 +575,103 @@
                 </defs>
               </svg>
             </div>
-            <span class="xfade-cap">The next song overlaps early.</span>
+            <span class="xfade-cap">The next song starts underneath, for at most 8 s.</span>
           </div>
         </div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- 5 6 7: gestures, profiles, casting -->
+<section class="feature" id="now">
+  <div class="wrap wide trio">
+    <article class="ftile rv">
+      <div class="ftile-copy">
+      <div class="num">05</div>
+      <h2>The cover <span class="grad">listens, too.</span></h2>
+      <p><strong>Swipe the cover to skip.</strong> Double-tap jumps ahead 10 seconds, triple-tap 30, and a long-press opens the song's details.</p>
+      <p>In the queue, a long-press brings up the menu — move it up next, remove it, add it to a playlist and more.</p>
+      </div>
+      <div class="card life">
+        <div class="cover-swipe" role="img" aria-label="Swiping the album art skips to the next song">
+          <div class="cover-art">SP</div>
+          <svg class="swipe" viewBox="0 0 168 168" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="trail" x1="148" y1="120" x2="36" y2="84">
+                <stop offset="0" stop-color="#ECEFF5" stop-opacity="0"/>
+                <stop offset=".45" stop-color="#ECEFF5" stop-opacity=".28"/>
+                <stop offset="1" stop-color="#ECEFF5" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <g class="swipe-move">
+              <rect x="34" y="98" width="100" height="12" rx="6" fill="url(#trail)" transform="rotate(-30 84 104)"/>
+              <g opacity=".2" transform="translate(22 7)"><use href="#finger"/></g>
+              <g opacity=".4" transform="translate(11 3.5)"><use href="#finger"/></g>
+              <g id="finger" fill="rgba(236,239,245,.08)" stroke="#ECEFF5" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+                <g transform="translate(100 112) rotate(-32)">
+                  <!-- index finger, tip at the top -->
+                  <rect x="-8" y="-58" width="16" height="80" rx="8"/>
+                  <!-- thumb, branching right -->
+                  <rect x="0" y="-10" width="15" height="36" rx="7.5" transform="rotate(52 2 6)"/>
+                </g>
+              </g>
+              <path d="M48 80l-16 5 16 5" stroke="#6FE3D0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+              <path d="M34 85h22" stroke="#6FE3D0" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </article>
+
+    <article class="ftile rv d1">
+      <div class="ftile-copy">
+      <div class="num">06</div>
+      <h2>Three listeners, <span class="grad">one library.</span></h2>
+      <p>Switch who's listening from the three-dot menu, or the person button in the car (the dots show 1, 2 or 3).</p>
+      <p>Each person's shuffle learns only from them and has its own ♥ Favourites. Everyone else's Favourites show up as playlists named after them. Playlists you make are shared.</p>
+      </div>
+      <div class="card life">
+        <div class="label">Example family</div>
+        <div class="people">
+          <div class="person">
+            <div class="avatar" style="background:linear-gradient(135deg,#FF7A45,#FFC069)">M</div>
+            <b>Mum</b>
+            <span class="vibe">Lo-fi mornings</span>
+          </div>
+          <div class="person on">
+            <div class="avatar" style="background:linear-gradient(135deg,#FFC069,#e8a03a)">D</div>
+            <b>Dad</b>
+            <span class="vibe">Car singalongs</span>
+            <span class="listening">Listening now</span>
+          </div>
+          <div class="person">
+            <div class="avatar" style="background:linear-gradient(135deg,#6FE3D0,#3bb8b0)">K</div>
+            <b>Kids</b>
+            <span class="vibe">Bluey soundtrack</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="ftile rv">
+      <div class="ftile-copy">
+      <div class="num">07</div>
+      <h2>Cast to the <span class="grad">big speaker.</span></h2>
+      <p>Tap the Cast button on Now Playing, or pick your Chromecast in Android's output switcher.</p>
+      <p><strong>Songs stream from your phone over Wi-Fi.</strong> Stop casting, and the music carries on from the phone where it left off.</p>
+      </div>
+      <div class="card life">
+        <div class="label">From the phone, over Wi-Fi</div>
+        <div class="cast-demo">
+          <div class="cast-phone" aria-hidden="true"></div>
+          <!-- Material Symbols “cast” icon, Apache License 2.0, https://github.com/google/material-design-icons -->
+          <svg class="cast-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" width="72" height="72" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M480-480Zm320 320H600q0-20-1.5-40t-4.5-40h206v-480H160v46q-20-3-40-4.5T80-680v-40q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160Zm-720 0v-120q50 0 85 35t35 85H80Zm200 0q0-83-58.5-141.5T80-360v-80q117 0 198.5 81.5T360-160h-80Zm160 0q0-75-28.5-140.5t-77-114q-48.5-48.5-114-77T80-520v-80q91 0 171 34.5T391-471q60 60 94.5 140T520-160h-80Z"/>
+          </svg>
+          <div class="cast-tv" aria-hidden="true"></div>
+        </div>
+        <div class="cast-cap">Stop, and playback comes back to the phone.</div>
       </div>
     </article>
   </div>
@@ -572,6 +695,8 @@
       <div class="card"><b>✨ Made for you</b><span>Recently added, most played, your history, and what you keep skipping.</span></div>
       <div class="card"><b>🧹 Tidy titles</b><span><code style="color:var(--mist)">what_s_up_official_video.mp3</code> becomes "What's Up".</span></div>
       <div class="card"><b>🎁 Rewind</b><span>Hidden behind the logo: a random fact about your listening.</span></div>
+      <div class="card"><b>📂 Open with Drift</b><span>Play any audio file from Files or another app. It doesn't join your library, and nothing is learned from it.</span></div>
+      <div class="card"><b>🔄 Rescan music folder</b><span>In the three-dot menu. Picks up files copied in by other apps, without a restart.</span></div>
     </div>
   </div>
 </section>
@@ -614,6 +739,11 @@
         <div class="ph-sec">Rarely enjoyed</div>
         <div class="ph-row"><b>The delete list</b><span>How picky it is: a minimum number of early skips, and skips at least twice the finishes. Worst ratio first.</span></div>
 
+        <div class="ph-sec">Sweet fades</div>
+        <div class="ph-row"><b>Sweet fades</b><span>Songs always play to the end. The next one starts underneath a quiet ending, silent starts are skipped, and pressing next fades softly.</span></div>
+        <div class="ph-row"><b>Start the next song once this one is under</b><span>Plain loudness. Default −50 dB. Lower waits for the ending to fade further.</span></div>
+        <div class="ph-row"><b>Overlap at most</b><span>How long the two songs may overlap. Default 8 s.</span></div>
+
         <div class="ph-sec">Presets</div>
         <div class="presets"><span>Gentle</span><span class="on">Balanced</span><span>Strict</span></div>
       </div>
@@ -632,12 +762,13 @@
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/14"><b>😴 Sleep timer</b><span>Stop after 30 minutes, or at the end of this song.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/15"><b>🎙️ Podcast mode</b><span>Skip the silences and speed up talk, without chipmunk voices.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/13"><b>📍 Every playlist remembers</b><span>Come back to a playlist exactly where you left it.</span></a>
-      <a class="card nx" href="https://github.com/yadavankur/drift/issues/18"><b>👆 Tap to skip ahead</b><span>Double-tap for 10 seconds, triple-tap for 30.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/30"><b>⏰ Wake up to Drift</b><span>An alarm that starts a shuffle, fading in from quiet.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/17"><b>✂️ Trim endings</b><span>Cut the applause or the long silence off a song for good.</span></a>
     </div>
     <h3 class="nx-h">Later</h3>
     <div class="also">
-      <a class="card nx" href="https://github.com/yadavankur/drift/issues/26"><b>📺 Cast to your TV</b><span>Play on a Chromecast, with Drift's own look on the big screen.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/26"><b>📺 Drift's own TV screen</b><span>The glow, the waves and Up next on the big screen, not Google's default player.</span></a>
+      <a class="card nx" href="https://github.com/yadavankur/drift/issues/34"><b>☰ Lists and search everywhere</b><span>Playlists in a menu, and search inside them too.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/21"><b>🧩 Smart playlists</b><span>Build playlists from rules, like “unplayed for 6 months”.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/22"><b>🏷️ Tag editor</b><span>Fix titles, artists and covers, for one song or fifty.</span></a>
       <a class="card nx" href="https://github.com/yadavankur/drift/issues/23"><b>🧠 Sounds-like radio</b><span>Pick a song, get more that sound like it. All on your phone.</span></a>
