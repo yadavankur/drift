@@ -251,6 +251,7 @@ fun PlaylistOptions(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    onEditRules: (() -> Unit)? = null,
 ) {
     var mode by remember { mutableStateOf("menu") }
     when (mode) {
@@ -274,11 +275,14 @@ fun PlaylistOptions(
             containerColor = Deep,
             title = { Text(playlist.name, color = TextHi) },
             text = {
-                Text(
-                    "${playlist.entries.size} tracks" +
-                        if (playlist.isAnyFavourites) "\n${playlist.name}'s ♥ Favourites. Renaming it renames ${playlist.name}." else "",
-                    color = Mist,
-                )
+                Column {
+                    Text(
+                        (playlist.ruleGroup?.let { Smart.format(it) } ?: "${playlist.entries.size} tracks") +
+                            if (playlist.isAnyFavourites) "\n${playlist.name}'s ♥ Favourites. Renaming it renames ${playlist.name}." else "",
+                        color = Mist,
+                    )
+                    if (onEditRules != null) TextButton(onClick = { onDismiss(); onEditRules() }) { Text("Edit rules", color = Foam) }
+                }
             },
             confirmButton = { TextButton(onClick = { mode = "rename" }) { Text("Rename", color = Coral) } },
             dismissButton = {

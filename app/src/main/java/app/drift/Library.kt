@@ -24,7 +24,21 @@ data class Track(
     val mime: String,
     /** Survives rescans and reinstalls (MediaStore ids don't). */
     val key: String,
+    val artist: String = "",
+    val album: String = "",
 )
+
+/** A field's text for rule playlists (lowercase). "Anything" is what the search box matches. */
+fun Track.smartText(f: Smart.Field): String = when (f) {
+    Smart.Field.ANY -> search
+    Smart.Field.TITLE -> title.lowercase()
+    Smart.Field.ARTIST -> artist.lowercase()
+    Smart.Field.ALBUM -> album.lowercase()
+    Smart.Field.FOLDER -> folder.lowercase()
+    Smart.Field.FILE -> fileName.lowercase()
+}
+
+fun Smart.Group.matches(t: Track): Boolean = Smart.matches(this) { t.smartText(it) }
 
 /** The fingerprint a queue item carries (falls back to its id). */
 fun MediaItem.driftKey(): String = KeyAliases.resolve(mediaMetadata.extras?.getString("key") ?: mediaId)
@@ -121,6 +135,8 @@ object Library {
                     sizeBytes = c.getLong(sizeCol),
                     mime = c.getString(mimeCol) ?: "audio",
                     key = "${fileName.lowercase()}|${duration / 1000}",
+                    artist = known(c.getString(artistCol)).orEmpty(),
+                    album = known(c.getString(albumCol)).orEmpty(),
                 )
             }
         }

@@ -169,7 +169,7 @@ fun PlaylistList(
             }
         }
         items(mine, key = { it.id }) { p ->
-            val sub = if (p.isSearch) "Search: \"${p.query}\" · ${count(countOf(p))}" else count(countOf(p))
+            val sub = p.ruleGroup?.let { "${Smart.format(it)} · ${count(countOf(p))}" } ?: count(countOf(p))
             ListRow({ PlaylistArt(p, 52.dp) }, p.name, sub, { onOpen(p.id) }, { onEdit(p) })
         }
     }

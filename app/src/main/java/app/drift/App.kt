@@ -111,6 +111,9 @@ import kotlinx.coroutines.withContext
 enum class Tab { Playlists, Recent, Fav, Popular }
 
 /** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
+/** A rule playlist being made (id null) or edited. */
+data class RuleEdit(val id: String?, val name: String, val group: Smart.Group)
+
 data class MenuTarget(val track: Track, val playlistId: String?, val queueIndex: Int? = null)
 
 private fun neededPermissions(): Array<String> =
@@ -203,7 +206,7 @@ fun DriftApp(controller: MediaController?) {
     var showQueue by remember { mutableStateOf(false) }
     var renameProfile by remember { mutableStateOf(false) }
     var showWhatsNew by remember { mutableStateOf(false) }
-    var saveSearch by remember { mutableStateOf<String?>(null) }
+    var ruleEdit by remember { mutableStateOf<RuleEdit?>(null) }
     var queueVersion by remember { mutableIntStateOf(0) }
 
     DisposableEffect(controller) {
@@ -548,7 +551,11 @@ fun DriftApp(controller: MediaController?) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { saveSearch = query.trim() }
+                            .clickable {
+                                // Saving a search opens the rule builder with what was typed as the first rule.
+                                val q = query.trim()
+                                ruleEdit = RuleEdit(null, q, Smart.Group(true, listOf(Smart.Rule(Smart.Field.TITLE, Smart.Op.CONTAINS, listOf(q)))))
+                            }
                             .padding(horizontal = 24.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -618,7 +625,7 @@ fun DriftApp(controller: MediaController?) {
                         val list = store.resolve(open, byLongId, byKey, tracks)
                         PlaylistDetail(
                             title = open.name,
-                            subtitle = if (open.isSearch) "Search: \"${open.query}\" · ${list.size} tracks" else "${list.size} tracks",
+                            subtitle = open.ruleGroup?.let { "${Smart.format(it)} · ${list.size} tracks" } ?: "${list.size} tracks",
                             art = { PlaylistArt(open, 56.dp) },
                             tracks = list,
                             currentId = currentId,
@@ -871,6 +878,7 @@ fun DriftApp(controller: MediaController?) {
         PlaylistOptions(
             playlist = p,
             onRename = { name -> store.rename(p.id, name) },
+            onEditRules = p.ruleGroup?.let { g -> { ruleEdit = RuleEdit(p.id, p.name, g) } },
             onDelete = {
                 store.delete(p.id)
                 if (openPlaylist == p.id) openPlaylist = null
@@ -975,16 +983,26 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
-    saveSearch?.let { q ->
-        SaveSearchDialog(
-            query = q,
-            countFor = { whole -> tracks.count { matchesQuery(it.search, q, whole) } },
-            onSave = { name, whole ->
-                store.createSearch(name, q, whole)
-                toast("Saved. It updates as your music changes.")
-                saveSearch = null
+    ruleEdit?.let { e ->
+        RuleBuilderDialog(
+            title = if (e.id == null) "New rule playlist" else "Edit rules",
+            initialName = e.name,
+            initial = e.group,
+            preview = { g ->
+                val hits = tracks.filter { g.matches(it) }
+                hits.size to hits.take(5).map { it.title }
             },
-            onDismiss = { saveSearch = null },
+            onSave = { name, g ->
+                if (e.id == null) {
+                    store.createRules(name, g)
+                    toast("Saved. It updates as your music changes.")
+                } else {
+                    store.setRules(e.id, g, name)
+                    toast("Rules updated")
+                }
+                ruleEdit = null
+            },
+            onDismiss = { ruleEdit = null },
         )
     }
 

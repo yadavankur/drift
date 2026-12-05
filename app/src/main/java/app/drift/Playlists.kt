@@ -10,19 +10,22 @@ import java.util.UUID
 /** A playlist entry remembers both the MediaStore id and a fingerprint, so it survives rescans. */
 data class Entry(val trackId: Long, val key: String)
 
-/** A playlist is either a list of entries, or (when [query] is set) a saved search. */
+/** A playlist is either a list of entries, or (when [rules] is set) a rule playlist that updates itself. */
 data class Playlist(
     val id: String,
     val name: String,
     val entries: List<Entry>,
     val query: String? = null,
     val wholeWord: Boolean = false,
+    val rules: Smart.Group? = null,
 ) {
+    /** The rules behind a saved search (old one-phrase searches count as one rule). */
+    val ruleGroup: Smart.Group? get() = rules ?: query?.let { Smart.fromQuery(it, wholeWord) }
     /** The current listener's ♥ list. (Other listeners' ♥ lists act as ordinary playlists.) */
     val isFavourites get() = id == Profiles.favId()
     /** Anyone's ♥ list (can't be deleted; renaming it renames that listener). */
     val isAnyFavourites get() = Profiles.isFavId(id)
-    val isSearch get() = query != null
+    val isSearch get() = query != null || rules != null
 }
 
 class PlaylistStore private constructor(context: Context) {
@@ -93,6 +96,17 @@ class PlaylistStore private constructor(context: Context) {
         save()
         return p
     }
+
+    fun createRules(name: String, rules: Smart.Group): Playlist {
+        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { Smart.format(rules).take(40) }, emptyList(), rules = rules)
+        playlists.add(p)
+        save()
+        onChange?.invoke()
+        return p
+    }
+
+    fun setRules(id: String, rules: Smart.Group, name: String? = null) =
+        update(id) { it.copy(rules = rules, query = null, name = name?.trim()?.ifEmpty { null } ?: it.name) }
 
     fun createSearch(name: String, query: String, wholeWord: Boolean = false): Playlist {
         val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { query }, emptyList(), query.trim(), wholeWord)
@@ -170,8 +184,8 @@ class PlaylistStore private constructor(context: Context) {
 
     /** Turns saved entries back into tracks that exist right now, in playlist order. */
     fun resolve(p: Playlist, byId: Map<Long, Track>, byKey: Map<String, Track>, all: List<Track>): List<Track> {
-        val q = p.query
-        if (q != null) return all.filter { matchesQuery(it.search, q, p.wholeWord) }
+        val g = p.ruleGroup
+        if (g != null) return all.filter { g.matches(it) }
         return p.entries.mapNotNull { e -> byKey[e.key] ?: byId[e.trackId] }
     }
 
@@ -194,7 +208,10 @@ class PlaylistStore private constructor(context: Context) {
                     Entry(e.optLong("id"), e.optString("key"))
                 }
                 val q = if (o.has("query")) o.getString("query") else null
-                playlists.add(Playlist(o.getString("id"), o.getString("name"), entries, q, o.optBoolean("wholeWord")))
+                val rules = o.optJSONObject("rules")?.let { Smart.groupFromJson(it) }
+                    // Old one-phrase saved searches become one-rule playlists.
+                    ?: q?.let { Smart.fromQuery(it, o.optBoolean("wholeWord")) }
+                playlists.add(Playlist(o.getString("id"), o.getString("name"), entries, rules = rules))
             }
         } catch (e: Exception) {
             // Keep the broken file aside rather than losing it.
@@ -208,7 +225,7 @@ class PlaylistStore private constructor(context: Context) {
             val es = JSONArray()
             p.entries.forEach { es.put(JSONObject().put("id", it.trackId).put("key", it.key)) }
             val o = JSONObject().put("id", p.id).put("name", p.name).put("entries", es)
-            if (p.query != null) o.put("query", p.query).put("wholeWord", p.wholeWord)
+            p.ruleGroup?.let { o.put("rules", Smart.toJson(it)) }
             arr.put(o)
         }
         val tmp = File(file.parentFile, "playlists.json.tmp")
