@@ -25,7 +25,9 @@ data class Rules(
     val plain: Boolean = false,
     val fades: Boolean = true,           // sweet fades: skip silences, trim quiet endings, soft "next"
     val maxFadeSec: Double = 8.0,        // never cut more than this off the end of a song
-    val overlapSec: Double = 4.0,        // how long the next song plays over a trimmed ending (0 = fade to silence)
+    val overlapSec: Double = 4.0,        // (old trim-and-overlap, no longer used)
+    val seamDb: Double = -50.0,          // the next song starts once this one stays under this level (dBFS)
+    val maxOverlapSec: Double = 8.0,     // never overlap longer than this (0 = no overlap)
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("finishBoost", finishBoost).put("skipPenalty", skipPenalty).put("limit", limit)
@@ -33,7 +35,7 @@ data class Rules(
         .put("favMul", favMul).put("playlistMul", playlistMul).put("nudgeStep", nudgeStep)
         .put("luckyPerDay", luckyPerDay).put("rareMinSkips", rareMinSkips).put("rareRatio", rareRatio)
         .put("plain", plain)
-        .put("fades", fades).put("maxFadeSec", maxFadeSec).put("overlapSec", overlapSec)
+        .put("fades", fades).put("maxFadeSec", maxFadeSec).put("overlapSec", overlapSec).put("seamDb", seamDb).put("maxOverlapSec", maxOverlapSec)
 
     companion object {
         val Balanced = Rules()
@@ -57,6 +59,8 @@ data class Rules(
             fades = o.optBoolean("fades", d.fades),
             maxFadeSec = o.optDouble("maxFadeSec", d.maxFadeSec),
             overlapSec = o.optDouble("overlapSec", d.overlapSec),
+            seamDb = o.optDouble("seamDb", d.seamDb),
+            maxOverlapSec = o.optDouble("maxOverlapSec", d.maxOverlapSec),
         )
     }
 }

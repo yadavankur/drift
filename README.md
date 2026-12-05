@@ -27,7 +27,7 @@ Most music players shuffle at random. Drift pays attention instead. Songs you pl
 - **Favourites and playlists that stay put.** Moving or rescanning your music won't break them.
 - **Playlists made for you.** Recently added, your most played, your listening history, and songs you keep skipping (in case you want to clear them out).
 - **Saved searches.** Search for something like "OST" and save it as a playlist that keeps itself up to date.
-- **Sweet fades.** No dead air between songs: silences are skipped, when a song's ending goes quiet, the next song starts underneath it and the two cross over, and skipping fades instead of cutting.
+- **Sweet fades.** Songs always play to their natural end - nothing is cut. Once a song's ending has faded under -50 dB, the next one starts underneath it (at most 8 s of overlap; both adjustable). Silent starts are skipped, and pressing next fades softly.
 - **A queue you can trust.** "Up next" shows exactly what's coming, even on shuffle.
 - **Android Auto.** Browse your music, playlists and folders from the car, with album art and voice control.
 - **Easy on the eyes.** A dark design, real album art where your songs have it, and a soft glow that moves with the music. Animations can be switched off.
@@ -66,7 +66,7 @@ Browsing in the car never interrupts what's playing. Pick **Shuffle all** at the
 
 Soon: skins, a sleep timer, podcast mode (skip silences, speed up talk), playlists that remember where you were, tap to skip ahead, and trimming the endings off songs.
 
-Later: smart crossfades, casting to your TV, rule-based smart playlists, a tag editor, and "sounds like this" radio.
+Later: casting to your TV, rule-based smart playlists, a tag editor, and "sounds like this" radio.
 
 Everything planned is on the [issues page](https://github.com/yadavankur/drift/issues).
 

@@ -252,7 +252,7 @@ fun TuningScreen(
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Sweet fades", color = TextHi)
-                    Text("Skip silences between songs, trim quiet endings into the next song, and fade softly when you press next.",
+                    Text("Songs always play to the end. The next one starts underneath a quiet ending, silent starts are skipped, and pressing next fades softly.",
                         color = Mist, style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(
@@ -261,12 +261,15 @@ fun TuningScreen(
                     colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
                 )
             }
-            Dial("Trim quiet endings by up to", "${rules.maxFadeSec.roundToInt()} s", rules.maxFadeSec.toFloat(), 2f..20f, 1f,
-                "The most Drift will ever cut off the end of a song") { onChange(rules.copy(maxFadeSec = it.toDouble())) }
-            Dial("Overlap the next song by", if (rules.overlapSec < 0.5) "off" else "${rules.overlapSec.roundToInt()} s",
-                rules.overlapSec.toFloat(), 0f..8f, 1f,
-                "When an ending gets trimmed, the next song starts underneath it. Off fades to silence first.") {
-                onChange(rules.copy(overlapSec = it.toDouble()))
+            Dial("Start the next song once this one is under", "${rules.seamDb.roundToInt()} dB",
+                rules.seamDb.toFloat(), -65f..-35f, 1f,
+                "Plain loudness. Lower waits for the ending to fade further before the next song comes in.") {
+                onChange(rules.copy(seamDb = it.toDouble()))
+            }
+            Dial("Overlap at most", if (rules.maxOverlapSec < 0.5) "off" else "${rules.maxOverlapSec.roundToInt()} s",
+                rules.maxOverlapSec.toFloat(), 0f..12f, 1f,
+                "The longest the two songs ever play together. Off plays every song to the end, then the next.") {
+                onChange(rules.copy(maxOverlapSec = it.toDouble()))
             }
 
             Section("Fade log")
@@ -282,8 +285,8 @@ fun TuningScreen(
                 }
                 TextButton(onClick = {
                     val ver = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-                    val settings = "Settings: sweet fades ${if (rules.fades) "on" else "off"} · trim up to ${rules.maxFadeSec.roundToInt()} s · " +
-                        "overlap ${if (rules.overlapSec < 0.5) "off" else "${rules.overlapSec.roundToInt()} s"}"
+                    val settings = "Settings: sweet fades ${if (rules.fades) "on" else "off"} · next song under ${rules.seamDb.roundToInt()} dB · " +
+                        "overlap at most ${if (rules.maxOverlapSec < 0.5) "off" else "${rules.maxOverlapSec.roundToInt()} s"}"
                     val text = "Drift $ver fade log\n$settings\n\n" + log.joinToString("\n\n")
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)

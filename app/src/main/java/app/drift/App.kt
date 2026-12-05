@@ -814,6 +814,7 @@ fun DriftApp(controller: MediaController?) {
             onDelete = { requestDelete(t) },
             nudge = remember(scoreVersion) { Scores.nudgeOf(t.key) },
             onNudge = { Scores.nudge(t.key, it) },
+            score = remember(scoreVersion, favKeys, listKeys) { Scores.weight(t.key, t.key in favKeys, t.key in listKeys) },
             onRename = { renameFor = t },
         )
     }

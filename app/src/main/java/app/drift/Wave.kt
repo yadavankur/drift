@@ -52,24 +52,49 @@ class Wave(
     val endMs: Int = 0,
     /** How loud the last 10 s are compared with the song's usual loudness, in tenths of a dB. */
     val tailDb10: Int = 0,
+    /** Plain loudness (dBFS) every [TAIL_STEP] ms over the last [TAIL_MS] ms, ending at [endMs]. */
+    val tail: ByteArray = ByteArray(0),
 ) {
     /** Where the ending turns quiet for good (ms), or -1 if it doesn't (needs at least 1 s of quiet). */
     val quietMs: Int get() = if (loudEndMs >= 0 && endMs - loudEndMs >= 1000) loudEndMs else -1
 
+    /** The moment (ms) after which the song stays under [db] dBFS to its end. */
+    fun fallMs(db: Int): Int {
+        if (tail.isEmpty()) return endMs
+        val last = tail.indexOfLast { it >= db }
+        return (endMs - (tail.size - (last + 1)) * TAIL_STEP).coerceIn(0, endMs)
+    }
+
+    /** Plain loudness (dBFS) at [ms], if it's within the measured tail. */
+    fun dbAt(ms: Int): Int? {
+        val i = tail.size - 1 - (endMs - ms) / TAIL_STEP
+        return tail.getOrNull(i)?.toInt()
+    }
+
     fun bytes(): ByteArray {
         val n = level.size
-        val b = ByteArray(n * 2 + 16)
-        level.forEachIndexed { i, v -> b[i] = (v * 255).roundToInt().coerceIn(0, 255).toByte() }
-        dom.copyInto(b, n)
-        java.nio.ByteBuffer.wrap(b, n * 2, 16).putInt(introMs).putInt(loudEndMs).putInt(endMs).putInt(tailDb10)
-        return b
+        val buf = java.nio.ByteBuffer.allocate(8 + n * 2 + 16 + tail.size)
+        buf.putInt(n).putInt(tail.size)
+        level.forEach { buf.put((it * 255).roundToInt().coerceIn(0, 255).toByte()) }
+        buf.put(dom)
+        buf.putInt(introMs).putInt(loudEndMs).putInt(endMs).putInt(tailDb10)
+        buf.put(tail)
+        return buf.array()
     }
 
     companion object {
+        const val TAIL_STEP = 250
+        const val TAIL_MS = 20_000
+
         fun read(b: ByteArray): Wave {
-            val n = (b.size - 16) / 2
-            val t = java.nio.ByteBuffer.wrap(b, n * 2, 16)
-            return Wave(FloatArray(n) { (b[it].toInt() and 0xFF) / 255f }, b.copyOfRange(n, 2 * n), t.int, t.int, t.int, t.int)
+            val t = java.nio.ByteBuffer.wrap(b)
+            val n = t.int
+            val tn = t.int
+            val level = FloatArray(n) { (t.get().toInt() and 0xFF) / 255f }
+            val dom = ByteArray(n).also { t.get(it) }
+            val intro = t.int; val loudEnd = t.int; val end = t.int; val tailDb = t.int
+            val tail = ByteArray(tn).also { t.get(it) }
+            return Wave(level, dom, intro, loudEnd, end, tailDb, tail)
         }
     }
 }
@@ -90,7 +115,7 @@ object WaveStore {
 
     private fun file(context: Context, key: String): File {
         val dir = File(context.cacheDir, "waves").apply { mkdirs() }
-        return File(dir, "w3_" + Integer.toHexString(key.hashCode()) + ".bin")
+        return File(dir, "w4_" + Integer.toHexString(key.hashCode()) + ".bin")
     }
 
     suspend fun get(context: Context, t: Track): Wave? = withContext(Dispatchers.Default) {
@@ -221,7 +246,19 @@ object WaveStore {
             val tailFrom = (fineN - 200).coerceAtLeast(0)
             val tailRms = sqrt((tailFrom until fineN).map { trace[it] * trace[it] }.average().takeIf { !it.isNaN() } ?: 0.0)
             val tailDb = if (body > 0 && tailRms > 0) 20 * kotlin.math.log10(tailRms / body) else -99.0
+            // Plain loudness over the last 20 s, every 250 ms, for choosing when the next song comes in.
+            val per = Wave.TAIL_STEP / 50
+            val steps = (fineN / per).coerceAtMost(Wave.TAIL_MS / Wave.TAIL_STEP)
+            val tail = ByteArray(steps) { k ->
+                val from = fineN - (steps - k) * per
+                var e = 0.0
+                var cnt = 0
+                for (j in from until from + per) if (j in 0 until fineN) { e += trace[j] * trace[j]; cnt++ }
+                val r = if (cnt > 0) sqrt(e / cnt) else 0.0
+                (if (r > 0) 20 * kotlin.math.log10(r) else -127.0).roundToInt().coerceIn(-127, 0).toByte()
+            }
             return Wave(
+                tail = tail,
                 introMs = introMs,
                 loudEndMs = if (lastLoud >= 0) (lastLoud + 1) * 50 else -1,
                 endMs = fineN * 50,

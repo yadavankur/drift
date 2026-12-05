@@ -81,6 +81,7 @@ fun TrackMenu(
     onRename: () -> Unit = {},
     nudge: Int = 0,
     onNudge: (Int) -> Unit = {},
+    score: Double? = null,
     onRemoveFromQueue: (() -> Unit)? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -112,7 +113,10 @@ fun TrackMenu(
                 Spacer(Modifier.width(20.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Nudge", color = TextHi, style = MaterialTheme.typography.bodyLarge)
-                    Text("Push it up or down in shuffle", color = Mist, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        score?.let { "Score ×${"%.2f".format(it)} · push it up or down" } ?: "Push it up or down in shuffle",
+                        color = Mist, style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 IconButton(onClick = { onNudge(-1) }) { Icon(Icons.Rounded.Remove, contentDescription = "Nudge down", tint = TextHi) }
                 Text(
