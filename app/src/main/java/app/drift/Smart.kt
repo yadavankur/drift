@@ -234,6 +234,16 @@ object Smart {
             }?.let { it to false }
         }
 
+        /** Does a field followed by an operator start here? (Looks ahead without moving.) */
+        fun startsRule(): Boolean {
+            val save = i
+            val f = t.getOrNull(i)?.takeIf { !it.quoted }?.let { fieldOf(it.text, t.getOrNull(i + 1)?.text) } ?: return false
+            i += if (f.second) 2 else 1
+            val ok = op() != null
+            i = save
+            return ok
+        }
+
         /** Operator words, longest first. Returns the op and whether it's whole-word. */
         private fun op(): Pair<Op, Boolean>? {
             val forms = listOf(
@@ -286,6 +296,7 @@ object Smart {
                 val k = t.getOrNull(i) ?: break
                 if (!k.quoted && (k.text in setOf("(", ")", ",") || k.text.equals("and", true) || k.text.equals("or", true))) break
                 if (k.quoted && parts.isNotEmpty()) break
+                if (parts.isNotEmpty() && startsRule()) break // a new rule without and / or between
                 parts += k.text
                 i++
             }
