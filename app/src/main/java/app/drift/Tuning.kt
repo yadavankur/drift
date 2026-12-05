@@ -47,7 +47,7 @@ object BraveName {
     private val things = listOf(
         "Levers" to "🎚️", "Knobs" to "🎛️", "Gears" to "⚙️", "Dials" to "⏲️", "Wires" to "🔌",
         "Spells" to "🪄", "Alchemy" to "⚗️", "Loadout" to "🎒", "Cheat codes" to "🎮", "Toggles" to "🔀",
-        "Plumbing" to "🔧", "Guts" to "🫀", "Sauce" to "🌶️", "Variables" to "🔣", "Parameters" to "📐",
+        "Plumbing" to "🔧", "Guts" to "🫀", "Variables" to "🔣", "Parameters" to "📐",
         "Manual override" to "🕹️", "Black magic" to "🔮",
     )
     private val crowds = listOf(

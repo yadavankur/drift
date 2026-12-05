@@ -1,0 +1,81 @@
+package app.drift
+
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/**
+ * What's new, newest first. Add one entry per release, with no more than three short highlights.
+ */
+object WhatsNew {
+    data class Release(val version: String, val highlights: List<String>)
+
+    val releases = listOf(
+        Release("0.20", listOf("Rule playlists: combine searches with any/all", "Delete a song or show its folder from Information", "This history")),
+        Release("0.19", listOf("Cast to Chromecast")),
+        Release("0.18", listOf("Sweet fades never cut a song: the next one starts under the ending", "Song score shown next to Nudge")),
+        Release("0.17", listOf("Open any audio file with Drift", "Rescan music folder")),
+        Release("0.16", listOf("Three listeners, each with their own shuffle and Favourites")),
+        Release("0.15", listOf("Double-tap the cover to jump ahead, long-press for details", "Long-press a song in the queue", "Fuller app icon")),
+        Release("0.14", listOf("Next song starts under a quiet ending", "Fade log in the brave settings")),
+        Release("0.13", listOf("Sweet fades: silent starts skipped, soft next", "Finished means 90% played")),
+        Release("0.12", listOf("Waveform seek bar coloured by bass, mids and highs", "Live waves behind the controls")),
+        Release("0.11", listOf("New learning shuffle you can tune", "Nudge songs up or down", "Settings for the brave")),
+        Release("0.10 and earlier", listOf("Playlists that never forget", "Android Auto with a shuffle that learns", "Saved searches, history and Rewind")),
+    )
+
+    private fun current(context: Context): String =
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+
+    /** True when this version's notes haven't been opened yet (for the dot on History). */
+    fun unseen(context: Context): Boolean =
+        context.getSharedPreferences("drift", Context.MODE_PRIVATE).getString("whats_new_seen", null) != releases.first().version
+
+    fun markSeen(context: Context) {
+        context.getSharedPreferences("drift", Context.MODE_PRIVATE).edit().putString("whats_new_seen", releases.first().version).apply()
+    }
+
+    fun isCurrent(context: Context, r: Release) = current(context).startsWith(r.version + ".") || current(context) == r.version
+}
+
+@Composable
+fun WhatsNewDialog(context: Context, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("What's new", color = TextHi, fontWeight = FontWeight.Bold) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+                items(WhatsNew.releases) { r ->
+                    val now = WhatsNew.isCurrent(context, r)
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            "v${r.version}" + if (now) "  · you're on this" else "",
+                            color = if (now) Coral else Amber,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        r.highlights.take(3).forEach { h ->
+                            Text("• $h", color = TextHi, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close", color = Mist) } },
+    )
+}

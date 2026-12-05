@@ -289,7 +289,14 @@ fun PlaylistOptions(
 }
 
 @Composable
-fun InfoDialog(track: Track, extra: List<Pair<String, String>> = emptyList(), onDismiss: () -> Unit) {
+fun InfoDialog(
+    track: Track,
+    extra: List<Pair<String, String>> = emptyList(),
+    onDelete: (() -> Unit)? = null,
+    onShowFolder: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    var confirm by remember { mutableStateOf(false) }
     val added = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(track.addedSec * 1000))
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -304,10 +311,47 @@ fun InfoDialog(track: Track, extra: List<Pair<String, String>> = emptyList(), on
                 InfoRow("Format", track.mime.substringAfter('/').uppercase())
                 InfoRow("Added", added)
                 extra.forEach { (k, v) -> InfoRow(k, v) }
+                if (onShowFolder != null || onDelete != null) {
+                    Row(Modifier.padding(top = 8.dp)) {
+                        if (onShowFolder != null) TextButton(onClick = onShowFolder) { Text("Show in folder", color = Foam) }
+                        if (onDelete != null) TextButton(onClick = {
+                            // Android 11+ shows its own confirmation; older phones get ours.
+                            if (android.os.Build.VERSION.SDK_INT >= 30) onDelete() else confirm = true
+                        }) { Text("Delete file…", color = Danger) }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = Coral) } },
     )
+    if (confirm && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            containerColor = Deep,
+            title = { Text("Delete this file?", color = TextHi) },
+            text = { Text("${track.fileName} will be removed from your phone, not just from Drift.", color = Mist) },
+            confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete", color = Danger) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel", color = Mist) } },
+        )
+    }
+}
+
+/** Opens the song's folder in the phone's file manager, where one understands the request. */
+fun showFolder(context: android.content.Context, t: Track) {
+    val path = t.folder.trimEnd('/')
+    val doc = android.provider.DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents", "primary:$path",
+    )
+    val tries = listOf(
+        android.content.Intent(android.content.Intent.ACTION_VIEW)
+            .setDataAndType(doc, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
+        android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(doc, "resource/folder"),
+    )
+    for (i in tries) {
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (runCatching { context.startActivity(i) }.isSuccess) return
+    }
+    android.widget.Toast.makeText(context, "No file manager could open ${t.folder}", android.widget.Toast.LENGTH_SHORT).show()
 }
 
 @Composable

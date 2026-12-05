@@ -202,6 +202,7 @@ fun DriftApp(controller: MediaController?) {
     var pendingRename by remember { mutableStateOf<Pair<Track, String>?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var renameProfile by remember { mutableStateOf(false) }
+    var showWhatsNew by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf<String?>(null) }
     var queueVersion by remember { mutableIntStateOf(0) }
 
@@ -342,22 +343,36 @@ fun DriftApp(controller: MediaController?) {
         toast("Added to queue")
     }
 
+    // The song being deleted, so it can also leave the queue once the system confirms.
+    var deleting by remember { mutableStateOf<String?>(null) }
+    fun dropFromQueue(id: String?) {
+        val c = controller ?: return
+        if (id == null) return
+        for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId == id) c.removeMediaItem(i)
+    }
+
     val deleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
+            dropFromQueue(deleting)
+            Catalog.invalidate()
             scanKey++
             toast("Deleted")
         }
+        deleting = null
     }
 
     fun requestDelete(t: Track) {
+        deleting = t.id.toString()
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 val pi = MediaStore.createDeleteRequest(context.contentResolver, listOf(t.uri))
                 deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
             } else {
                 context.contentResolver.delete(t.uri, null, null)
+                dropFromQueue(deleting)
+                Catalog.invalidate()
                 scanKey++
                 toast("Deleted")
             }
@@ -878,10 +893,17 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
+    if (showWhatsNew) WhatsNewDialog(context) { showWhatsNew = false }
+
     rewind?.let { card ->
         RewindDialog(
             card,
-            onAnother = { rewind = Rewind.pick(allTracks, store, card) },
+            onHistory = {
+                rewind = null
+                WhatsNew.markSeen(context)
+                showWhatsNew = true
+            },
+            historyDot = WhatsNew.unseen(context),
             onDismiss = { rewind = null },
             braveName = braveName,
             onBrave = {
@@ -931,7 +953,11 @@ fun DriftApp(controller: MediaController?) {
                 "${"%,d".format(n)} plays ago" + if (d == 0) " (today)" else " ($d Drift ${if (d == 1) "day" else "days"})"
             } ?: "Not yet"))
         }
-        InfoDialog(t, rows) { infoFor = null }
+        InfoDialog(
+            t, rows,
+            onDelete = if (t.id >= 0) ({ infoFor = null; requestDelete(t) }) else null,
+            onShowFolder = if (t.id >= 0) ({ showFolder(context, t) }) else null,
+        ) { infoFor = null }
     }
 
     if (showQueue && controller != null) {
