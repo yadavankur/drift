@@ -27,6 +27,9 @@ import com.google.common.util.concurrent.ListenableFuture
 
 class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
+    private var localPlayer: Player? = null
+    private var castPlayer: androidx.media3.cast.CastPlayer? = null
+    private var lastCastId: String? = null
     private lateinit var car: CarLibrary
     private lateinit var store: PlaylistStore
     private var profileListener: (() -> Unit)? = null
@@ -322,6 +325,27 @@ class PlaybackService : MediaLibraryService() {
             Unit
         }
         profileListener?.let { Profiles.addListener(it) }
+        localPlayer = player
+
+        // Chromecast: when a cast session starts (Cast button or Android's output switcher),
+        // the music moves to the TV; when it ends, it comes back to the phone where it left off.
+        runCatching {
+            val ctx = com.google.android.gms.cast.framework.CastContext.getSharedInstance(this)
+            val cp = androidx.media3.cast.CastPlayer(ctx)
+            val bridge = CastBridge(this, cp)
+            cp.addListener(PlayTracker(cp))
+            cp.addListener(object : Player.Listener {
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    mediaItem?.mediaId?.let { lastCastId = it }
+                }
+            })
+            cp.setSessionAvailabilityListener(object : androidx.media3.cast.SessionAvailabilityListener {
+                override fun onCastSessionAvailable() = toCast(player, bridge)
+                override fun onCastSessionUnavailable() = toLocal(player, bridge)
+            })
+            castPlayer = cp
+            if (cp.isCastSessionAvailable) toCast(player, bridge)
+        }
     }
 
     private fun paged(list: List<MediaItem>, page: Int, pageSize: Int): List<MediaItem> {
@@ -332,13 +356,50 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+    private fun toCast(local: Player, cast: CastBridge) {
+        CastServer.start(this)
+        val n = local.mediaItemCount
+        val i = local.currentMediaItemIndex.coerceAtLeast(0)
+        // The TV gets the current song and the next 99 (a Cast queue can't hold a whole library).
+        val items = (i until minOf(n, i + 100)).map { local.getMediaItemAt(it) }
+        val pos = local.currentPosition
+        val play = local.playWhenReady
+        local.pause()
+        if (items.isNotEmpty()) {
+            cast.setMediaItems(items.toMutableList(), 0, pos)
+            cast.repeatMode = local.repeatMode
+            cast.playWhenReady = play
+            cast.prepare()
+        }
+        session?.player = cast
+    }
+
+    private fun toLocal(local: Player, cast: CastBridge) {
+        val id = cast.currentMediaItem?.mediaId ?: lastCastId
+        val pos = cast.currentPosition.takeIf { cast.currentMediaItem != null } ?: 0L
+        val play = cast.playWhenReady
+        session?.player = local
+        if (id != null) {
+            val idx = (0 until local.mediaItemCount).firstOrNull { local.getMediaItemAt(it).mediaId == id }
+            if (idx != null) {
+                local.seekTo(idx, pos)
+            } else {
+                id.toLongOrNull()?.let { Catalog.byId(this)[it] }?.let { local.setMediaItem(it.toMediaItem(), pos) }
+            }
+            local.prepare()
+            local.playWhenReady = play
+        }
+        CastServer.stop()
+    }
+
     override fun onDestroy() {
+        castPlayer?.setSessionAvailabilityListener(null)
+        castPlayer?.release()
+        CastServer.stop()
         store.onChange = null
         profileListener?.let { Profiles.removeListener(it) }
-        session?.run {
-            player.release()
-            release()
-        }
+        session?.release()
+        localPlayer?.release()
         session = null
         super.onDestroy()
     }

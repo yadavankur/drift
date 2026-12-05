@@ -317,6 +317,7 @@ fun NowPlaying(
                         Text("NOW DRIFTING", color = Mist, style = MaterialTheme.typography.labelMedium, letterSpacing = 3.sp)
                     }
                 }
+                CastButton()
                 IconButton(onClick = onAddToPlaylist) {
                     Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = TextHi)
                 }
