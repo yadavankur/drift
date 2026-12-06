@@ -59,7 +59,12 @@ object AiBuild {
         appendLine("Keep the name under 30 characters. Use only the fields and words above. Ask one short question only if the request is truly unclear.")
         appendLine("If I ask for changes, send a new complete JSON block.")
         appendLine()
-        appendLine("Now ask me, in one short friendly sentence, to describe the playlist I want in my own words.")
+        appendLine("WHAT TO ASK: Drift can't hear the music, so it doesn't know mood, vibe, genre, tempo or year. It knows song names,")
+        appendLine("folders, artist/album tags (often empty on downloaded songs, but titles often include the artist), length, when songs were")
+        appendLine("added and played, how often they're played, skipped or finished, and which are hearted.")
+        appendLine("Now ask me to describe the playlist I want. Keep it short, don't mention vibe, mood or genre, and give 4 quick examples")
+        appendLine("of things I could say, e.g. \"Zelda and Kirby music\", \"songs I haven't played in months\",")
+        appendLine("\"favourites I've been ignoring\", \"short songs under 3 minutes\". Then wait for my answer.")
     }
 
     data class Imported(val name: String, val group: Smart.Group)
