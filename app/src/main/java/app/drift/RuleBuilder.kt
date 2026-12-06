@@ -402,7 +402,7 @@ fun TemplatesScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 if (onAi != null) {
-                    AiCard(onAi)
+                    AiCard(onClick = onAi)
                     Spacer(Modifier.height(6.dp))
                 }
                 TemplateRow("Start blank", "Build your own from scratch", null, null) { onPick(null) }
