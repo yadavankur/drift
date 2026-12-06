@@ -194,6 +194,13 @@ fun DriftApp(controller: MediaController?) {
     var showNow by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(Tab.Recent) }
     var query by remember { mutableStateOf("") }
+    // What a list is called when you start playing it, for "pick up where you left off".
+    val tabSource = if (query.isNotBlank()) "\"${query.trim()}\"" else when (tab) {
+        Tab.Recent -> "Recent"
+        Tab.Fav -> "Favourites"
+        Tab.Popular -> "Popular"
+        Tab.Playlists -> null
+    }
     var resumeDismissed by remember { mutableStateOf(false) }
 
     var openPlaylist by remember { mutableStateOf<String?>(null) }
@@ -325,9 +332,10 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
-    fun playFrom(list: List<Track>, index: Int, startMs: Long = 0L, shuffle: Boolean = false) {
+    fun playFrom(list: List<Track>, index: Int, startMs: Long = 0L, shuffle: Boolean = false, source: String? = null) {
         val c = controller ?: return
         if (list.isEmpty()) return
+        LastQueue.setSource(context, source) // so "pick up where you left off" knows the list
         c.shuffleModeEnabled = shuffle
         // Shuffle: let the learned weights choose the first song too.
         if (shuffle) c.setMediaItems(list.map { it.toMediaItem() }, true)
@@ -482,8 +490,9 @@ fun DriftApp(controller: MediaController?) {
         }
     }
 
-    val lastId = remember(controller) { prefs.getString("last_id", null) }
-    val resumeTrack = lastId?.let { byId[it] }
+    // The exact queue you had (order, shuffle, which list), not just the last song.
+    val lastQueue = remember(controller) { LastQueue.load(context) }
+    val resumeTrack = lastQueue?.currentId?.let { byId[it] }
     val current = currentId?.let { id ->
         byId[id] ?: if (id.startsWith("uri:")) {
             val md = controller?.currentMediaItem?.mediaMetadata
@@ -600,7 +609,7 @@ fun DriftApp(controller: MediaController?) {
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Pill("Playlists", tab == Tab.Playlists) { tab = Tab.Playlists }
+                Pill("Lists", tab == Tab.Playlists) { tab = Tab.Playlists }
                 Pill("Recent", tab == Tab.Recent) { tab = Tab.Recent }
                 Pill(null, tab == Tab.Fav, icon = Icons.Rounded.Favorite) { tab = Tab.Fav }
                 Pill("Popular", tab == Tab.Popular) { tab = Tab.Popular }
@@ -629,8 +638,8 @@ fun DriftApp(controller: MediaController?) {
                             isPlaying = isPlaying,
                             onBack = { openPlaylist = null },
                             onEdit = null,
-                            onPlay = { i -> playFrom(list, i) },
-                            onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true) },
+                            onPlay = { i -> playFrom(list, i, source = openAuto.name) },
+                            onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = openAuto.name) },
                             onMenu = { t -> menuFor = MenuTarget(t, null) },
                             groupOf = if (openAuto.kind == AutoKind.History) ({ t -> historyGroup(PlayStats.lastPlayedAt(t.key)) }) else null,
                             subtitleOf = if (openAuto.kind == AutoKind.History) ({ t ->
@@ -655,8 +664,8 @@ fun DriftApp(controller: MediaController?) {
                             isPlaying = isPlaying,
                             onBack = { openPlaylist = null },
                             onEdit = if (open.isFavourites) null else ({ editPlaylist = open }),
-                            onPlay = { i -> playFrom(list, i) },
-                            onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true) },
+                            onPlay = { i -> playFrom(list, i, source = open.name) },
+                            onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = open.name) },
                             onMenu = { t -> menuFor = MenuTarget(t, if (open.isSearch) null else open.id) },
                             emptyText = if (open.isSearch) "Nothing matches this search right now."
                             else "Nothing here yet. Tap ⋮ on any track and choose Add to playlist.",
@@ -669,7 +678,7 @@ fun DriftApp(controller: MediaController?) {
                         onOpen = { id -> openPlaylist = id },
                         onEdit = { p -> editPlaylist = p },
                         onNew = { newPlaylistWith = emptyList() },
-                        onNewRules = { showTemplates = true },
+                        onNewRules = { ruleEdit = RuleEdit(null, "", Smart.Group(true, listOf(Smart.Rule()))) },
                     )
                     tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No music in this folder", color = Mist)
@@ -699,7 +708,7 @@ fun DriftApp(controller: MediaController?) {
                         }) else null,
                         currentId = currentId,
                         isPlaying = isPlaying,
-                        onPlay = { i -> playFrom(visible, i) },
+                        onPlay = { i -> playFrom(visible, i, source = tabSource) },
                         onMenu = { t -> menuFor = MenuTarget(t, null) },
                     )
                 }
@@ -707,10 +716,11 @@ fun DriftApp(controller: MediaController?) {
             if (showResume && resumeTrack != null) {
                 ResumeBanner(
                     track = resumeTrack,
+                    source = lastQueue?.source,
                     onPlay = {
-                        val list = if (visible.any { it.id == resumeTrack.id }) visible else allTracks
-                        val i = list.indexOfFirst { it.id == resumeTrack.id }.coerceAtLeast(0)
-                        playFrom(list, i, prefs.getLong("last_pos", 0L))
+                        controller?.sendCustomCommand(
+                            androidx.media3.session.SessionCommand("drift.RESUME", android.os.Bundle.EMPTY), android.os.Bundle.EMPTY,
+                        )
                         resumeDismissed = true
                     },
                     onDismiss = { resumeDismissed = true },
@@ -746,7 +756,8 @@ fun DriftApp(controller: MediaController?) {
                     .padding(end = 20.dp, bottom = if (current != null || showResume) 100.dp else 24.dp)
             ) {
                 val list = openList ?: visible
-                if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true)
+                val src = if (openList != null) openPlaylist?.let { id -> autos.firstOrNull { it.id == id }?.name ?: store.get(id)?.name } else tabSource
+                if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = src)
             }
         }
 
@@ -883,7 +894,7 @@ fun DriftApp(controller: MediaController?) {
 
     newPlaylistWith?.let { with ->
         NameDialog(
-            title = "New playlist",
+            title = "New curated playlist",
             initial = "",
             confirmLabel = "Create",
             onConfirm = { name ->
@@ -1090,7 +1101,7 @@ fun DriftApp(controller: MediaController?) {
             },
             onDismiss = { ruleEdit = null },
             saveLabel = if (e.fromTemplate) "Save as" else "Save",
-            onTemplates = if (e.id == null) ({ showTemplates = true }) else null,
+            withTemplates = e.id == null,
             startWithAi = e.ai,
         )
     } }
@@ -1443,7 +1454,7 @@ private fun TrackRow(
 }
 
 @Composable
-private fun ResumeBanner(track: Track, onPlay: () -> Unit, onDismiss: () -> Unit) {
+private fun ResumeBanner(track: Track, onPlay: () -> Unit, onDismiss: () -> Unit, source: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1456,7 +1467,10 @@ private fun ResumeBanner(track: Track, onPlay: () -> Unit, onDismiss: () -> Unit
         TrackArt(track.title, 40.dp, corner = 10.dp, art = track.art)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Pick up where you left off", color = Mist, style = MaterialTheme.typography.labelMedium)
+            Text(
+                "Pick up where you left off" + (source?.let { " · $it" } ?: ""),
+                color = Mist, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             Text(track.title, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         TextButton(onClick = onDismiss) { Text("Later", color = Mist) }

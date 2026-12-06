@@ -62,9 +62,11 @@ fun RuleBuilderDialog(
     onSave: (String, Smart.Group) -> Unit,
     onDismiss: () -> Unit,
     saveLabel: String = "Save",
-    onTemplates: (() -> Unit)? = null,
+    withTemplates: Boolean = false,
     startWithAi: Boolean = false,
 ) {
+    var label by remember { mutableStateOf(saveLabel) }
+    var templatesOpen by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(initialName) }
     var showAi by remember { mutableStateOf(startWithAi) }
     var group by remember { mutableStateOf(initial) }
@@ -87,7 +89,7 @@ fun RuleBuilderDialog(
                 IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = TextHi) }
                 Text(title, color = TextHi, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = { onSave(name, group) }, enabled = canSave) {
-                    Text(saveLabel, color = if (canSave) Coral else Mist, fontWeight = FontWeight.Bold)
+                    Text(label, color = if (canSave) Coral else Mist, fontWeight = FontWeight.Bold)
                 }
             }
             Column(
@@ -96,11 +98,35 @@ fun RuleBuilderDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
-                AiCard { showAi = true }
+                // Once you've opened the templates or started building by hand, nudge towards AI.
+                AiCard(tried = templatesOpen || typing || group != initial) { showAi = true }
                 Spacer(Modifier.height(12.dp))
                 Field(name, { name = it }, "Playlist name")
-                if (onTemplates != null) {
-                    TextButton(onClick = onTemplates) { Text("Start from a template…", color = Foam) }
+                if (withTemplates) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { templatesOpen = !templatesOpen }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Build from a template", color = Foam, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(if (templatesOpen) "▴" else "▾", color = Foam)
+                    }
+                    if (templatesOpen) Templates.all.forEach { t ->
+                        val n = remember(t) { runCatching { preview(t.group).first }.getOrNull() }
+                        TemplateRow(t.name, t.about, t.rules, n) {
+                            name = t.name
+                            group = t.group
+                            text = Smart.format(t.group)
+                            error = null
+                            typing = false
+                            templatesOpen = false
+                            label = "Save as"
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
 
@@ -178,7 +204,7 @@ fun RuleBuilderDialog(
 
 /** The way in to "Build it with AI", at the top of every rule editor. */
 @Composable
-fun AiCard(onClick: () -> Unit) {
+fun AiCard(tried: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -188,7 +214,7 @@ fun AiCard(onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
-        Text("Build it with AI", color = Foam, fontWeight = FontWeight.Bold)
+        Text(if (tried) "Try AI, it's easy" else "Build it with AI", color = Foam, fontWeight = FontWeight.Bold)
         Text(
             "Describe the list in your own words to ChatGPT, Gemini, Claude or any AI, and paste back what it gives you.",
             color = TextHi,

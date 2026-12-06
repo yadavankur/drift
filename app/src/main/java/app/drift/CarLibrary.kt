@@ -20,7 +20,7 @@ class CarLibrary(private val context: Context) {
     fun children(parentId: String): List<MediaItem> = when {
         parentId == "root" -> listOf(
             node("tab:foryou", "For you", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-            node("tab:playlists", "Playlists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
+            node("tab:playlists", "Lists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
             node("tab:recent", "Recent", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
             node("tab:folders", "Folders", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
         )
@@ -98,7 +98,9 @@ class CarLibrary(private val context: Context) {
         search(query).take(100).map { trackItem("search:$query", it) }
 
     /** What to play when the car asks for [id]: tracks, start index, and whether to shuffle. */
-    data class Plan(val tracks: List<Track>, val start: Int, val shuffle: Boolean?)
+    data class Plan(val tracks: List<Track>, val start: Int, val shuffle: Boolean?, val name: String? = null)
+
+    private fun nameOf(listId: String): String? = runCatching { item(listId)?.mediaMetadata?.title?.toString() }.getOrNull()
 
     fun plan(id: String): Plan? {
         if (id.startsWith("profile:")) {
@@ -106,13 +108,13 @@ class CarLibrary(private val context: Context) {
             id.removePrefix("profile:").toIntOrNull()?.let { Profiles.switchTo(context, it) }
             val list = Catalog.base(context)
             if (list.isEmpty()) return null
-            return Plan(list, list.indices.random(), shuffle = true)
+            return Plan(list, list.indices.random(), shuffle = true, name = "Everything")
         }
         if (id.startsWith("shuffle:")) {
             val listId = id.removePrefix("shuffle:")
             val list = if (listId.startsWith("folder:")) deepFolder(listId.removePrefix("folder:")) else tracksFor(listId)
             if (list.isEmpty()) return null
-            return Plan(list, list.indices.random(), shuffle = true)
+            return Plan(list, list.indices.random(), shuffle = true, name = if (listId == "all") "Everything" else nameOf(listId))
         }
         val sep = id.lastIndexOf("::")
         if (sep > 0) {
@@ -121,10 +123,10 @@ class CarLibrary(private val context: Context) {
             val list = tracksFor(parent).ifEmpty { listOfNotNull(Catalog.byId(context)[tid]) }
             val i = list.indexOfFirst { it.id == tid }
             if (i < 0) return null
-            return Plan(list, i, shuffle = false)
+            return Plan(list, i, shuffle = false, name = nameOf(parent))
         }
         val list = tracksFor(id)
-        return if (list.isEmpty()) null else Plan(list, 0, shuffle = false)
+        return if (list.isEmpty()) null else Plan(list, 0, shuffle = false, name = nameOf(id))
     }
 
     fun item(id: String): MediaItem? {

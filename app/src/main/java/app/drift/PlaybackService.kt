@@ -40,6 +40,7 @@ class PlaybackService : MediaLibraryService() {
     private val shuffleCmd = SessionCommand("drift.SHUFFLE", Bundle.EMPTY)
     private val repeatCmd = SessionCommand("drift.REPEAT", Bundle.EMPTY)
     private val profileCmd = SessionCommand("drift.PROFILE", Bundle.EMPTY)
+    private val resumeCmd = SessionCommand("drift.RESUME", Bundle.EMPTY)
 
     private fun currentTrack(): Track? {
         val id = session?.player?.currentMediaItem?.mediaId?.toLongOrNull() ?: return null
@@ -127,6 +128,10 @@ class PlaybackService : MediaLibraryService() {
         fun saveLast() {
             val id = exo.currentMediaItem?.mediaId ?: return
             lastPrefs.edit().putString("last_id", id).putLong("last_pos", exo.currentPosition).apply()
+            LastQueue.save(
+                this, (0 until exo.mediaItemCount).map { exo.getMediaItemAt(it).mediaId },
+                exo.currentMediaItemIndex, exo.currentPosition, exo.shuffleModeEnabled, exo.repeatMode,
+            )
         }
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) = saveLast()
@@ -136,7 +141,13 @@ class PlaybackService : MediaLibraryService() {
                 saveLast()
                 refreshLayout()
             }
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshLayout()
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                saveLast()
+                refreshLayout()
+            }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveLast()
+            }
             override fun onRepeatModeChanged(repeatMode: Int) = refreshLayout()
         })
         store.onChange = { refreshLayout() }
@@ -164,7 +175,7 @@ class PlaybackService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd)
+                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd).add(resumeCmd)
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands)
@@ -189,6 +200,7 @@ class PlaybackService : MediaLibraryService() {
                     favCmd.customAction -> currentTrack()?.let { store.toggleFavourite(it) }
                     shuffleCmd.customAction -> p.shuffleModeEnabled = !p.shuffleModeEnabled
                     profileCmd.customAction -> Profiles.next(this@PlaybackService)
+                    resumeCmd.customAction -> (localPlayer as? LoopAwarePlayer)?.let { resumeSaved(it) }
                     repeatCmd.customAction -> p.repeatMode = when (p.repeatMode) {
                         Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                         Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
@@ -280,6 +292,7 @@ class PlaybackService : MediaLibraryService() {
                     // A tap in the car: play the whole list the item belongs to.
                     if (item.localConfiguration == null) {
                         car.plan(item.mediaId)?.let { plan ->
+                            LastQueue.setSource(this@PlaybackService, plan.name)
                             plan.shuffle?.let { mediaSession.player.shuffleModeEnabled = it }
                             val items = plan.tracks.map { it.toMediaItem() }
                             val start = if (plan.shuffle == true) player.weightedStart(items) else plan.start
@@ -298,16 +311,11 @@ class PlaybackService : MediaLibraryService() {
                 mediaSession: MediaSession,
                 controller: MediaSession.ControllerInfo,
             ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-                // Plugging into the car with nothing loaded: carry on from the last song.
-                val prefs = getSharedPreferences("drift", Context.MODE_PRIVATE)
-                val list = Catalog.base(this@PlaybackService)
-                val lastId = prefs.getString("last_id", null)?.toLongOrNull()
-                val i = list.indexOfFirst { it.id == lastId }
-                val start = if (i >= 0) i else 0
-                val pos = if (i >= 0) prefs.getLong("last_pos", 0L) else 0L
-                return Futures.immediateFuture(
-                    MediaSession.MediaItemsWithStartPosition(list.map { it.toMediaItem() }, start, pos)
-                )
+                // Plugging into the car with nothing loaded: carry on with the exact queue you had.
+                // Nothing saved (e.g. a fresh install): play nothing rather than guess.
+                val r = restoreItems() ?: return Futures.immediateFailedFuture(UnsupportedOperationException("Nothing to resume"))
+                player.restoring = r.saved
+                return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(r.items, r.index, r.pos))
             }
         }
 
@@ -355,6 +363,27 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    private class Restore(val saved: LastQueue.Saved, val items: List<MediaItem>, val index: Int, val pos: Long)
+
+    /** The saved queue as playable items (songs since deleted are left out). */
+    private fun restoreItems(): Restore? {
+        val saved = LastQueue.load(this) ?: return null
+        val byId = Catalog.byId(this)
+        val keep = saved.ids.mapNotNull { id -> id.toLongOrNull()?.let { byId[it] } }
+        if (keep.isEmpty()) return null
+        val i = keep.indexOfFirst { it.id.toString() == saved.currentId }
+        return Restore(saved, keep.map { it.toMediaItem() }, i.coerceAtLeast(0), if (i >= 0) saved.positionMs else 0L)
+    }
+
+    /** "Pick up where you left off" from the app. */
+    private fun resumeSaved(player: LoopAwarePlayer) {
+        val r = restoreItems() ?: return
+        player.restoring = r.saved
+        player.setMediaItems(r.items, r.index, r.pos)
+        player.prepare()
+        player.play()
+    }
 
     private fun toCast(local: Player, cast: CastBridge) {
         CastServer.start(this)
@@ -512,7 +541,21 @@ class LoopAwarePlayer(
         super.setShuffleModeEnabled(shuffleModeEnabled)
     }
 
+    /** Set just before a saved queue is loaded: its order and shuffle state are used as they are. */
+    var restoring: LastQueue.Saved? = null
+
+    private fun restoreNow(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long, saved: LastQueue.Saved) {
+        restoring = null
+        nav = Nav.NONE
+        original = null
+        exo.shuffleModeEnabled = saved.shuffle
+        exo.repeatMode = saved.repeat
+        exo.setMediaItems(mediaItems, startIndex, startPositionMs)
+        exo.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(exo.mediaItemCount))
+    }
+
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+        restoring?.let { return restoreNow(mediaItems, startIndex, startPositionMs, it) }
         nav = Nav.NONE
         if (shuffleModeEnabled && mediaItems.size > 1) {
             val s = if (startIndex in mediaItems.indices) startIndex else weightedStart(mediaItems)

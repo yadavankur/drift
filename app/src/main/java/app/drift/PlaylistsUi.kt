@@ -166,7 +166,10 @@ fun PlaylistList(
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = Coral, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.width(14.dp))
-                Text("New playlist", color = Coral, fontWeight = FontWeight.SemiBold)
+                Column {
+                    Text("New curated playlist", color = Coral, fontWeight = FontWeight.SemiBold)
+                    Text("You pick the songs", color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         item(key = "new-rules") {
@@ -189,7 +192,7 @@ fun PlaylistList(
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("New rule playlist", color = Foam, fontWeight = FontWeight.SemiBold)
-                    Text("Builds itself from rules · start from a template", color = Mist, style = MaterialTheme.typography.bodySmall)
+                    Text("Builds itself from rules, by hand, from a template or with AI", color = Mist, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
