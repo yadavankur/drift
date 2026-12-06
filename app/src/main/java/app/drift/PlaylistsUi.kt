@@ -133,6 +133,7 @@ fun PlaylistList(
     onOpen: (String) -> Unit,
     onEdit: (Playlist) -> Unit,
     onNew: () -> Unit,
+    onNewRules: () -> Unit = {},
 ) {
     val fav = playlists.firstOrNull { it.isFavourites }
     val mine = playlists.filter { !it.isFavourites }
@@ -166,6 +167,30 @@ fun PlaylistList(
                 }
                 Spacer(Modifier.width(14.dp))
                 Text("New playlist", color = Coral, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        item(key = "new-rules") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onNewRules)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Deep),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Foam, modifier = Modifier.size(28.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("New rule playlist", color = Foam, fontWeight = FontWeight.SemiBold)
+                    Text("Builds itself from rules · start from a template", color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         items(mine, key = { it.id }) { p ->

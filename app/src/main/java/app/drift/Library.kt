@@ -28,17 +28,46 @@ data class Track(
     val album: String = "",
 )
 
-/** A field's text for rule playlists (lowercase). "Anything" is what the search box matches. */
-fun Track.smartText(f: Smart.Field): String = when (f) {
-    Smart.Field.ANY -> search
-    Smart.Field.TITLE -> title.lowercase()
-    Smart.Field.ARTIST -> artist.lowercase()
-    Smart.Field.ALBUM -> album.lowercase()
-    Smart.Field.FOLDER -> folder.lowercase()
-    Smart.Field.FILE -> fileName.lowercase()
+/** A song as rule playlists see it, with the current listener's stats. */
+class TrackSong(private val t: Track, private val store: PlaylistStore?, private val fav: Set<String>, private val inLists: Set<String>) : Smart.Song {
+    override val now: Long = System.currentTimeMillis()
+    override fun text(f: Smart.Field): String = when (f) {
+        Smart.Field.ANY -> t.search
+        Smart.Field.TITLE -> t.title.lowercase()
+        Smart.Field.ARTIST -> t.artist.lowercase()
+        Smart.Field.ALBUM -> t.album.lowercase()
+        Smart.Field.FOLDER -> t.folder.lowercase()
+        Smart.Field.FILE -> t.fileName.lowercase()
+        Smart.Field.PLAYLIST -> store?.playlistNamesFor(t.key)?.joinToString("\n")?.lowercase().orEmpty()
+        else -> ""
+    }
+    override fun number(f: Smart.Field): Double = when (f) {
+        Smart.Field.PLAYS30 -> PlayStats.plays30(t.key).toDouble()
+        Smart.Field.PLAYS -> PlayStats.totalPlays(t.key).toDouble()
+        Smart.Field.FINISHES -> Scores.finishes(t.key).toDouble()
+        Smart.Field.SKIPS -> Scores.skipCount(t.key).toDouble()
+        Smart.Field.LENGTH -> t.durationMs / 60_000.0
+        Smart.Field.SCORE -> Scores.weight(t.key, t.key in fav, t.key in inLists)
+        else -> 0.0
+    }
+    override fun date(f: Smart.Field): Long? = when (f) {
+        Smart.Field.ADDED -> t.addedSec * 1000
+        Smart.Field.PLAYED -> PlayStats.lastPlayedEver(t.key)
+        else -> null
+    }
+    override fun flag(f: Smart.Field): Boolean = when (f) {
+        Smart.Field.HEARTED -> t.key in fav
+        Smart.Field.RARE -> Scores.rarelyEnjoyed(t.key)
+        else -> false
+    }
 }
 
-fun Smart.Group.matches(t: Track): Boolean = Smart.matches(this) { t.smartText(it) }
+/** Runs a rule playlist over [tracks]: filter, sort and limit. */
+fun Smart.Group.run(tracks: List<Track>, store: PlaylistStore?): List<Track> {
+    val fav = store?.favouriteKeys().orEmpty()
+    val inLists = store?.playlistKeys().orEmpty()
+    return Smart.apply(this, tracks) { TrackSong(it, store, fav, inLists) }
+}
 
 /** The fingerprint a queue item carries (falls back to its id). */
 fun MediaItem.driftKey(): String = KeyAliases.resolve(mediaMetadata.extras?.getString("key") ?: mediaId)

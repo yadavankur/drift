@@ -77,6 +77,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,7 +113,7 @@ enum class Tab { Playlists, Recent, Fav, Popular }
 
 /** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
 /** A rule playlist being made (id null) or edited. */
-data class RuleEdit(val id: String?, val name: String, val group: Smart.Group)
+data class RuleEdit(val id: String?, val name: String, val group: Smart.Group, val fromTemplate: Boolean = false)
 
 data class MenuTarget(val track: Track, val playlistId: String?, val queueIndex: Int? = null)
 
@@ -207,6 +208,7 @@ fun DriftApp(controller: MediaController?) {
     var renameProfile by remember { mutableStateOf(false) }
     var showWhatsNew by remember { mutableStateOf(false) }
     var ruleEdit by remember { mutableStateOf<RuleEdit?>(null) }
+    var showTemplates by remember { mutableStateOf(false) }
     var queueVersion by remember { mutableIntStateOf(0) }
 
     DisposableEffect(controller) {
@@ -646,6 +648,7 @@ fun DriftApp(controller: MediaController?) {
                         onOpen = { id -> openPlaylist = id },
                         onEdit = { p -> editPlaylist = p },
                         onNew = { newPlaylistWith = emptyList() },
+                        onNewRules = { showTemplates = true },
                     )
                     tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No music in this folder", color = Mist)
@@ -983,13 +986,25 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
-    ruleEdit?.let { e ->
+    if (showTemplates) {
+        TemplatesScreen(
+            countOf = { g -> g.run(tracks, store).size },
+            onPick = { t ->
+                showTemplates = false
+                ruleEdit = if (t == null) RuleEdit(null, "", Smart.Group(true, listOf(Smart.Rule())))
+                else RuleEdit(null, t.name, t.group, fromTemplate = true)
+            },
+            onDismiss = { showTemplates = false },
+        )
+    }
+
+    ruleEdit?.let { e -> key(e) {
         RuleBuilderDialog(
             title = if (e.id == null) "New rule playlist" else "Edit rules",
             initialName = e.name,
             initial = e.group,
             preview = { g ->
-                val hits = tracks.filter { g.matches(it) }
+                val hits = g.run(tracks, store)
                 hits.size to hits.take(5).map { it.title }
             },
             onSave = { name, g ->
@@ -1003,8 +1018,10 @@ fun DriftApp(controller: MediaController?) {
                 ruleEdit = null
             },
             onDismiss = { ruleEdit = null },
+            saveLabel = if (e.fromTemplate) "Save as" else "Save",
+            onTemplates = if (e.id == null) ({ showTemplates = true }) else null,
         )
-    }
+    } }
 
     if (showFolders) {
         FolderDialog(

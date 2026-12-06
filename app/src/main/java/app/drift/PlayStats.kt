@@ -23,6 +23,7 @@ object PlayStats {
     private val total = HashMap<String, Int>()
     private val recent = HashMap<String, MutableList<Long>>()
     private val history = ArrayList<String>()
+    private val lastPlayed = HashMap<String, Long>()   // ms, kept forever (recent only keeps 30 days)
 
     /** Bumped on every change so the UI refreshes. */
     val version = mutableIntStateOf(0)
@@ -36,7 +37,7 @@ object PlayStats {
 
     /** Switch to the current profile's plays and history. */
     fun reload(context: Context) {
-        total.clear(); recent.clear(); history.clear()
+        total.clear(); recent.clear(); history.clear(); lastPlayed.clear()
         file = File(context.applicationContext.filesDir, "plays${Profiles.suffix()}.json")
         load()
         version.intValue++
@@ -47,6 +48,7 @@ object PlayStats {
         val now = System.currentTimeMillis()
         total[key] = (total[key] ?: 0) + 1
         recent.getOrPut(key) { mutableListOf() }.add(now)
+        lastPlayed[key] = now
         prune(now)
         history.remove(key)
         history.add(0, key)
@@ -57,6 +59,15 @@ object PlayStats {
 
     fun totalPlays(key: String): Int = total[key] ?: 0
 
+    /** Plays in the last 30 days. */
+    fun plays30(key: String): Int {
+        val cut = System.currentTimeMillis() - MONTH_MS
+        return recent[key]?.count { it >= cut } ?: 0
+    }
+
+    /** When this song last played, at any time (ms); 0 if it played before this was tracked; null if never. */
+    fun lastPlayedEver(key: String): Long? = lastPlayed[key] ?: if ((total[key] ?: 0) > 0) 0L else null
+
     /** When this song last played (20 s or more), if within the last 30 days. */
     fun lastPlayedAt(key: String): Long? = recent[key]?.maxOrNull()
 
@@ -64,6 +75,7 @@ object PlayStats {
     fun renameKey(old: String, new: String) {
         total.remove(old)?.let { total[new] = (total[new] ?: 0) + it }
         recent.remove(old)?.let { recent[new] = it }
+        lastPlayed.remove(old)?.let { lastPlayed[new] = maxOf(it, lastPlayed[new] ?: 0L) }
         val i = history.indexOf(old)
         if (i >= 0) history[i] = new
         save()
@@ -102,6 +114,9 @@ object PlayStats {
                 }
             }
             o.optJSONArray("history")?.let { h -> (0 until h.length()).forEach { history.add(h.getString(it)) } }
+            o.optJSONObject("lastPlayed")?.let { l -> l.keys().forEach { k -> lastPlayed[k] = l.getLong(k) } }
+            // Older files: seed from the last 30 days.
+            recent.forEach { (k, v) -> v.maxOrNull()?.let { m -> if ((lastPlayed[k] ?: 0L) < m) lastPlayed[k] = m } }
         } catch (e: Exception) {
             f.copyTo(File(f.parentFile, f.name.removeSuffix(".json") + ".broken.json"), overwrite = true)
         }
@@ -113,7 +128,9 @@ object PlayStats {
         total.forEach { (k, v) -> t.put(k, v) }
         val r = JSONObject()
         recent.forEach { (k, v) -> r.put(k, JSONArray(v)) }
-        val o = JSONObject().put("total", t).put("recent", r).put("history", JSONArray(history))
+        val l = JSONObject()
+        lastPlayed.forEach { (k, v) -> l.put(k, v) }
+        val o = JSONObject().put("total", t).put("recent", r).put("history", JSONArray(history)).put("lastPlayed", l)
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(o.toString())
         tmp.renameTo(f)

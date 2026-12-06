@@ -14,8 +14,16 @@ class SmartTest {
     fun text(s: S, f: Smart.Field) = when (f) {
         ANY -> "${s.title} ${s.artist} ${s.album} ${s.file}"; TITLE -> s.title; ARTIST -> s.artist
         ALBUM -> s.album; FOLDER -> s.folder; FILE -> s.file
+        else -> ""
     }.lowercase()
-    fun run(g: Smart.Group) = lib.filter { s -> Smart.matches(g, { f -> text(s, f) }) }.map { it.title }
+    fun song(s: S) = object : Smart.Song {
+        override val now = 0L
+        override fun text(f: Smart.Field) = text(s, f)
+        override fun number(f: Smart.Field) = 0.0
+        override fun date(f: Smart.Field): Long? = null
+        override fun flag(f: Smart.Field) = false
+    }
+    fun run(g: Smart.Group) = lib.filter { s -> Smart.matches(g, song(s)) }.map { it.title }
 
     @Test fun zeldaOrKirby() {
         val g = Smart.parse("title contains (Zelda, Kirby)")
@@ -69,5 +77,101 @@ class SmartTest {
     @Test fun migration() {
         val g = Smart.fromQuery("OST", true)
         assertEquals(listOf("Kirby Dream Land OST", "Mario OST", "Ghost OST Remix", "Final Fantasy VII OST"), run(g))
+    }
+}
+
+class SmartV2Test {
+    private val day = 86_400_000L
+    private val now = 1_800_000_000_000L
+
+    data class X(
+        val title: String, val plays30: Int = 0, val plays: Int = 0, val skips: Int = 0, val finishes: Int = 0,
+        val lengthMin: Double = 3.0, val addedDaysAgo: Int = 400, val playedDaysAgo: Int? = null,
+        val hearted: Boolean = false, val rare: Boolean = false, val lists: String = "", val score: Double = 1.0,
+    )
+
+    private fun song(x: X) = object : Smart.Song {
+        override val now = this@SmartV2Test.now
+        override fun text(f: Smart.Field) = when (f) {
+            Smart.Field.PLAYLIST -> x.lists.lowercase()
+            else -> x.title.lowercase()
+        }
+        override fun number(f: Smart.Field) = when (f) {
+            Smart.Field.PLAYS30 -> x.plays30.toDouble(); Smart.Field.PLAYS -> x.plays.toDouble()
+            Smart.Field.SKIPS -> x.skips.toDouble(); Smart.Field.FINISHES -> x.finishes.toDouble()
+            Smart.Field.LENGTH -> x.lengthMin; Smart.Field.SCORE -> x.score
+            else -> 0.0
+        }
+        override fun date(f: Smart.Field) = when (f) {
+            Smart.Field.ADDED -> now - x.addedDaysAgo * day
+            Smart.Field.PLAYED -> x.playedDaysAgo?.let { now - it * day }
+            else -> null
+        }
+        override fun flag(f: Smart.Field) = if (f == Smart.Field.HEARTED) x.hearted else x.rare
+    }
+
+    private val lib = listOf(
+        X("Zelda Theme", plays30 = 5, plays = 20, playedDaysAgo = 1, hearted = true, score = 3.0),
+        X("Kirby OST", plays30 = 3, plays = 4, playedDaysAgo = 2, addedDaysAgo = 10),
+        X("Old Song", plays = 9, playedDaysAgo = 300, lengthMin = 7.5),
+        X("Fresh", addedDaysAgo = 3),
+        X("Skippy", skips = 8, rare = true, playedDaysAgo = 5, plays = 1, lists = "Road trip"),
+        X("Loved Lost", hearted = true, plays = 2, playedDaysAgo = 40, lists = "Road trip\nChill"),
+    )
+
+    private fun run(s: String) = Smart.apply(Smart.parse(s), lib) { song(it) }.map { it.title }
+
+    @Test fun numbersDatesFlags() {
+        assertEquals(listOf("Zelda Theme", "Kirby OST"), run("plays30 >= 3 sort by plays30 desc"))
+        assertEquals(listOf("Fresh", "Kirby OST"), run("added in last 30 days sort by added desc"))
+        assertEquals(listOf("Old Song"), run("played more than 180 days ago"))
+        assertEquals(listOf("Old Song"), run("played more than 6 months ago"))
+        assertEquals(listOf("Fresh"), run("played never"))
+        assertEquals(listOf("Loved Lost"), run("hearted is yes and plays30 = 0"))
+        assertEquals(listOf("Zelda Theme", "Loved Lost"), run("hearted"))
+        assertEquals(4, run("not hearted").size)
+        assertEquals(listOf("Skippy"), run("rare is yes"))
+        assertEquals(listOf("Old Song"), run("length > 6"))
+        assertEquals(listOf("Skippy", "Loved Lost"), run("playlist contains road trip"))
+    }
+
+    @Test fun sortAndLimitAlone() {
+        assertEquals(listOf("Zelda Theme", "Kirby OST", "Skippy"), run("played ever sort by played desc limit 3"))
+        assertEquals(listOf("Fresh", "Kirby OST"), run("sort by added desc limit 2"))
+        assertEquals(listOf("Fresh", "Kirby OST"), run("limit 2 sort by added newest"))
+    }
+
+    @Test fun valuesStayWhole() {
+        // A field word inside a text value isn't mistaken for a new rule.
+        val g = Smart.parse("title contains final score and plays > 1")
+        assertEquals(listOf("final score"), (g.items[0] as Smart.Rule).values)
+    }
+
+    @Test fun v2RoundTrip() {
+        for (s in listOf(
+            "plays30 >= 3 sort by plays30 desc",
+            "played more than 180 days ago or played never",
+            "hearted is yes and plays30 = 0",
+            "sort by added desc limit 15",
+            "(title contains (Zelda, Kirby) or hearted is yes) and length < 4.5 sort by title asc limit 20",
+        )) {
+            val g = Smart.parse(s)
+            assertEquals("round trip of: $s -> ${Smart.format(g)}", g, Smart.parse(Smart.format(g)))
+            assertEquals(g, Smart.groupFromJson(Smart.toJson(g)))
+        }
+    }
+
+    @Test fun templatesAllParse() {
+        for (t in Templates.all) {
+            val g = t.group
+            assertTrue(t.name, Smart.usable(g))
+            assertEquals(t.name, g, Smart.parse(Smart.format(g)))
+        }
+    }
+
+    @Test fun friendlyErrors() {
+        for (bad in listOf("plays >= lots", "added in last days", "sort by", "limit zero", "score", "not title contains x")) {
+            try { Smart.parse(bad); fail("should not parse: $bad") } catch (e: Smart.ParseError) { println("$bad  ->  ${e.message}") }
+        }
     }
 }

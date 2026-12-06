@@ -55,7 +55,7 @@ Browsing in the car never interrupts what's playing. Pick **Shuffle all** at the
 
 - Swipe the album art left or right to skip. Double-tap it to jump ahead 10 seconds, triple-tap for 30, long-press for the song's details.
 - Long-press a song in the queue to move it up next, remove it, add it to a playlist and more.
-- **Rule playlists.** Search, then tap Save: build rules like *title contains Zelda, Kirby* or *title has word OST and doesn't contain ghost* (or type them). They update themselves as your music changes, and work in the car.
+- **Rule playlists.** Lists that build themselves: by name (*title contains Zelda, Kirby, Pikmin*), by your listening (*played 3+ times this month*, *not played in 6 months*, *hearted but not lately*), by length or date added, with sort and limit. Start from a ready-made **template**, or search and tap Save. They keep up as your music and listening change, and work in the car.
 - **Cast to your TV.** Tap the Cast button on Now Playing, or pick your Chromecast in Android's output switcher. Songs stream from your phone over Wi-Fi; stop casting and the music carries on from the phone where it left off.
 - **Open with Drift**: any audio file in Files or another app can be played in Drift (it doesn't count towards your shuffle). **Rescan music folder** in the ⋮ menu picks up files copied in by other apps without a restart.
 - **Three listeners.** Switch who's listening from the ⋮ menu, or the person button in the car (the dots show 1, 2 or 3). Each person's shuffle learns only from them and has its own ♥ Favourites; everyone else's Favourites show up as playlists named after them. Playlists are shared.

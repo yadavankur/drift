@@ -185,7 +185,7 @@ class PlaylistStore private constructor(context: Context) {
     /** Turns saved entries back into tracks that exist right now, in playlist order. */
     fun resolve(p: Playlist, byId: Map<Long, Track>, byKey: Map<String, Track>, all: List<Track>): List<Track> {
         val g = p.ruleGroup
-        if (g != null) return all.filter { g.matches(it) }
+        if (g != null) return g.run(all, this)
         return p.entries.mapNotNull { e -> byKey[e.key] ?: byId[e.trackId] }
     }
 
