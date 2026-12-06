@@ -113,7 +113,7 @@ enum class Tab { Playlists, Recent, Fav, Popular }
 
 /** Which track the ⋮ menu is open for, and the playlist it was opened from (if any). */
 /** A rule playlist being made (id null) or edited. */
-data class RuleEdit(val id: String?, val name: String, val group: Smart.Group, val fromTemplate: Boolean = false)
+data class RuleEdit(val id: String?, val name: String, val group: Smart.Group, val fromTemplate: Boolean = false, val ai: Boolean = false)
 
 data class MenuTarget(val track: Track, val playlistId: String?, val queueIndex: Int? = null)
 
@@ -995,6 +995,10 @@ fun DriftApp(controller: MediaController?) {
                 else RuleEdit(null, t.name, t.group, fromTemplate = true)
             },
             onDismiss = { showTemplates = false },
+            onAi = {
+                showTemplates = false
+                ruleEdit = RuleEdit(null, "", Smart.Group(true, listOf(Smart.Rule())), ai = true)
+            },
         )
     }
 
@@ -1020,6 +1024,7 @@ fun DriftApp(controller: MediaController?) {
             onDismiss = { ruleEdit = null },
             saveLabel = if (e.fromTemplate) "Save as" else "Save",
             onTemplates = if (e.id == null) ({ showTemplates = true }) else null,
+            startWithAi = e.ai,
         )
     } }
 

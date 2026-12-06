@@ -63,8 +63,10 @@ fun RuleBuilderDialog(
     onDismiss: () -> Unit,
     saveLabel: String = "Save",
     onTemplates: (() -> Unit)? = null,
+    startWithAi: Boolean = false,
 ) {
     var name by remember { mutableStateOf(initialName) }
+    var showAi by remember { mutableStateOf(startWithAi) }
     var group by remember { mutableStateOf(initial) }
     var typing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(Smart.format(initial)) }
@@ -94,6 +96,8 @@ fun RuleBuilderDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
+                AiCard { showAi = true }
+                Spacer(Modifier.height(12.dp))
                 Field(name, { name = it }, "Playlist name")
                 if (onTemplates != null) {
                     TextButton(onClick = onTemplates) { Text("Start from a template…", color = Foam) }
@@ -157,6 +161,139 @@ fun RuleBuilderDialog(
                 Spacer(Modifier.height(24.dp))
             }
         }
+        if (showAi) AiBuildSheet(
+            preview = preview,
+            onUse = { imp ->
+                if (imp.name.isNotBlank()) name = imp.name
+                group = imp.group
+                text = Smart.format(imp.group)
+                error = null
+                typing = false
+                showAi = false
+            },
+            onDismiss = { showAi = false },
+        )
+    }
+}
+
+/** The way in to "Build it with AI", at the top of every rule editor. */
+@Composable
+fun AiCard(onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Foam.copy(alpha = 0.14f))
+            .border(1.dp, Foam.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(14.dp)
+    ) {
+        Text("Build it with AI", color = Foam, fontWeight = FontWeight.Bold)
+        Text(
+            "Describe the list in your own words to ChatGPT, Gemini, Claude or any AI, and paste back what it gives you.",
+            color = TextHi,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/**
+ * Three steps: copy the prompt, describe what you want to your AI, paste its answer.
+ * The prompt itself stays hidden: it's long and written for the AI, not for people.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AiBuildSheet(
+    preview: (Smart.Group) -> Pair<Int, List<String>>,
+    onUse: (AiBuild.Imported) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    var copied by remember { mutableStateOf(false) }
+    var pasted by remember { mutableStateOf("") }
+    val result = remember(pasted) {
+        if (pasted.isBlank()) null else runCatching { AiBuild.read(pasted) }
+    }
+    val ok = result?.getOrNull()
+    val count = remember(ok) { ok?.let { preview(it.group).first } }
+
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Ink,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+                .imePadding()
+        ) {
+            Text("Build it with AI", color = TextHi, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Works with any AI chat app.", color = Mist, style = MaterialTheme.typography.bodySmall)
+
+            Step(1, "Copy the prompt", "It teaches your AI how Drift's lists work.") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(AiBuild.prompt()))
+                        copied = true
+                    }) { Text(if (copied) "Copied ✓  (copy again)" else "Copy prompt for your AI", color = Coral, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { runCatching { uri.openUri(AiBuild.GUIDE_URL) } }) { Text("Guide", color = Mist) }
+                }
+            }
+            Step(2, "Paste it into your AI", "It will ask what you want. Describe it in your own words, like \"Nintendo songs I haven't played in a while\".") {}
+            Step(3, "Paste the AI's answer here", "The whole answer is fine; Drift finds the list in it.") {
+                TextButton(onClick = { pasted = clipboard.getText()?.text.orEmpty() }) {
+                    Text("Paste answer", color = Coral, fontWeight = FontWeight.Bold)
+                }
+                Field(pasted, { pasted = it }, "…or type it here", mono = true, single = false)
+                when {
+                    result == null -> {}
+                    ok != null -> {
+                        Text(
+                            (if (ok.name.isNotBlank()) "✓ ${ok.name} · " else "✓ ") +
+                                when (count) { 0 -> "no songs match yet"; 1 -> "1 song matches"; else -> "$count songs match" },
+                            color = Foam,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Text(Smart.format(ok.group), color = Amber,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                        TextButton(onClick = { onUse(ok) }, modifier = Modifier.padding(top = 4.dp)) {
+                            Text("Use these rules", color = Coral, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    else -> Text(
+                        result.exceptionOrNull()?.message ?: "Couldn't read that",
+                        color = Danger,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step(n: Int, title: String, about: String, content: @Composable () -> Unit) {
+    Row(Modifier.padding(top = 18.dp)) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Coral.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center,
+        ) { Text("$n", color = Coral, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextHi, fontWeight = FontWeight.SemiBold)
+            Text(about, color = Mist, style = MaterialTheme.typography.bodySmall)
+            content()
+        }
     }
 }
 
@@ -208,7 +345,12 @@ private fun SortLimit(g: Smart.Group, onChange: (Smart.Group) -> Unit) {
 
 /** Ready-made lists to start from. Picking one never changes the template. */
 @Composable
-fun TemplatesScreen(countOf: (Smart.Group) -> Int, onPick: (Templates.Template?) -> Unit, onDismiss: () -> Unit) {
+fun TemplatesScreen(
+    countOf: (Smart.Group) -> Int,
+    onPick: (Templates.Template?) -> Unit,
+    onDismiss: () -> Unit,
+    onAi: (() -> Unit)? = null,
+) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
@@ -233,6 +375,10 @@ fun TemplatesScreen(countOf: (Smart.Group) -> Int, onPick: (Templates.Template?)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
+                if (onAi != null) {
+                    AiCard(onAi)
+                    Spacer(Modifier.height(6.dp))
+                }
                 TemplateRow("Start blank", "Build your own from scratch", null, null) { onPick(null) }
                 Templates.all.forEach { t ->
                     val n = remember(t) { runCatching { countOf(t.group) }.getOrNull() }

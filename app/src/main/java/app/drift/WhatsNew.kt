@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.22", listOf("Build it with AI: describe a list in your own words to any AI chat app")),
         Release("0.21", listOf("Rule playlists can use plays, skips, dates, length and hearts", "Sort and limit any rule playlist", "Templates to start from")),
         Release("0.20", listOf("Rule playlists: combine searches with any/all", "Delete a song or show its folder from Information", "This history")),
         Release("0.19", listOf("Cast to Chromecast")),

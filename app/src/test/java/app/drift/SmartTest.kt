@@ -175,3 +175,42 @@ class SmartV2Test {
         }
     }
 }
+
+class SmartAiTest {
+    @Test fun readsAnswersWithProseAndFences() {
+        val answer = """
+            Here's a list of your Nintendo music that you haven't played lately:
+            ```json
+            {"drift-list": 1, "name": "Nintendo, not lately", "rules": "title contains (Zelda, Kirby, Pikmin) and plays30 = 0 sort by added desc"}
+            ```
+            Want me to change anything?
+        """.trimIndent()
+        val r = AiBuild.read(answer)
+        assertEquals("Nintendo, not lately", r.name)
+        assertEquals(Smart.Field.ADDED, r.group.sort)
+        assertEquals(2, r.group.items.size.toLong())
+    }
+
+    @Test fun readsBareJsonAndBareRules() {
+        assertEquals("OST", AiBuild.read("{\"name\":\"OST\",\"rules\":\"title has word ost\"}").name)
+        assertTrue(Smart.usable(AiBuild.read("title contains zelda").group))
+        // A brace inside a value doesn't confuse the reader.
+        assertEquals("a {b}", AiBuild.read("ok {\"rules\":\"title contains x\",\"name\":\"a {b}\"} done").name)
+    }
+
+    @Test fun friendlyImportErrors() {
+        for (bad in listOf("", "I can't help with that", "{\"drift-list\":1,\"name\":\"x\",\"rules\":\"genre is rock\"}")) {
+            try { AiBuild.read(bad); fail("should not import: $bad") } catch (e: AiBuild.ImportError) { println("[$bad] -> ${e.message}") }
+        }
+    }
+
+    @Test fun promptExamplesAndFieldsAreReal() {
+        val p = AiBuild.prompt()
+        for (f in Smart.Field.entries) assertTrue(f.word, p.contains(f.word))
+        assertTrue(p.trimEnd().endsWith("in my own words."))
+        // Every example line in the prompt parses.
+        p.lines().filter { it.startsWith("- ") && Templates.all.any { t -> it.startsWith("- ${t.name}:") } }
+            .forEach { Smart.parse(it.substringAfter(": ")) }
+        println("prompt length: ${p.length} chars")
+    }
+}

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drift · Guide for AI: building smart playlists</title>
+<meta name="description" content="Everything an AI assistant needs to turn a plain-words request into a Drift smart playlist the app can import.">
+<link rel="icon" href="favicon-32.png">
+<style>
+  :root { --ink:#0B0D12; --deep:#161A24; --line:#232838; --coral:#FF7A45; --amber:#FFC069; --foam:#6FE3D0; --mist:#8A93A8; --hi:#ECEFF5; }
+  * { box-sizing: border-box; }
+  html { overflow-x: hidden; }
+  body { margin: 0; background: var(--ink); color: var(--hi); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 10px; color: var(--amber); }
+  h3 { font-size: 1.05rem; margin: 24px 0 6px; }
+  p, li { color: var(--hi); }
+  .lede { color: var(--mist); font-size: 1.05rem; }
+  a { color: var(--foam); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9rem; }
+  code { background: var(--deep); padding: 1px 6px; border-radius: 6px; }
+  pre { background: var(--deep); border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--mist); font-weight: 600; }
+  td code { white-space: nowrap; }
+  .note { border-left: 3px solid var(--coral); padding: 4px 14px; color: var(--hi); background: rgba(255,122,69,.06); border-radius: 0 10px 10px 0; }
+  .ex td:first-child { color: var(--mist); width: 40%; }
+  .back { color: var(--mist); text-decoration: none; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">← Drift</a>
+<h1>Guide for AI assistants: building Drift smart playlists</h1>
+<p class="lede">Someone pasted a Drift prompt into your chat and wants a playlist. This page has everything you need: what the app can filter on, the exact rule syntax, the answer format Drift imports, and many examples. People reading this: the same rules work if you type them yourself in Drift's rule editor ("Type it").</p>
+
+<h2>1. Your job</h2>
+<ol>
+  <li>Ask the person to describe the playlist they want, in their own words.</li>
+  <li>Turn it into Drift rules using only the fields and syntax below.</li>
+  <li>Reply with one short sentence about what the list will hold, then <b>exactly one</b> JSON code block in this format:</li>
+</ol>
+<pre>```json
+{"drift-list": 1, "name": "Nintendo, not lately", "rules": "title contains (Zelda, Kirby, Pikmin) and plays30 = 0 sort by added desc"}
+```</pre>
+<ul>
+  <li><code>name</code>: under 30 characters, plain words.</li>
+  <li><code>rules</code>: one line of rule syntax (section 3). Do not invent fields or words.</li>
+  <li>If they ask for changes, send a new complete block. Ask a question only when the request is truly unclear.</li>
+  <li>The person pastes your whole answer into Drift; it finds the JSON block itself.</li>
+</ul>
+
+<h2>2. Fields</h2>
+<p>Every song in the person's library has these. Listening stats belong to whoever is listening on the phone right now (Drift has up to three listeners).</p>
+<table>
+  <tr><th>Field</th><th>Kind</th><th>Meaning</th></tr>
+  <tr><td><code>title</code></td><td>text</td><td>Song title, cleaned up (e.g. "Haley Reinhart - Can't Help Falling In Love"). Titles often include the artist and the game or film name.</td></tr>
+  <tr><td><code>artist</code></td><td>text</td><td>Artist from the file's tags. Often empty for downloaded files, so prefer <code>title</code> or <code>anything</code>.</td></tr>
+  <tr><td><code>album</code></td><td>text</td><td>Album from the file's tags. Often empty.</td></tr>
+  <tr><td><code>folder</code></td><td>text</td><td>Folder path, e.g. <code>Music/Nintendo/</code>.</td></tr>
+  <tr><td><code>file</code> (or <code>file name</code>)</td><td>text</td><td>The file's name, e.g. <code>zelda_main_theme.m4a</code>.</td></tr>
+  <tr><td><code>anything</code></td><td>text</td><td>Title and artist (or album when there is no artist) together. Best default when unsure where a word appears.</td></tr>
+  <tr><td><code>playlist</code></td><td>text</td><td>Names of the person's playlists that contain the song (e.g. "Road trip").</td></tr>
+  <tr><td><code>plays30</code></td><td>number</td><td>Plays in the last 30 days. A play = at least 20 seconds listened.</td></tr>
+  <tr><td><code>plays</code></td><td>number</td><td>Plays of all time.</td></tr>
+  <tr><td><code>finishes</code></td><td>number</td><td>Times listened to 90% or more.</td></tr>
+  <tr><td><code>skips</code></td><td>number</td><td>Times skipped in the first 20%.</td></tr>
+  <tr><td><code>length</code></td><td>number</td><td>Length in <b>minutes</b> (decimals allowed: <code>length &lt; 2.5</code>).</td></tr>
+  <tr><td><code>score</code></td><td>number</td><td>How much the learning shuffle likes the song for this listener. About 0.2 to 15; 1 is neutral; above 2 is well liked.</td></tr>
+  <tr><td><code>added</code></td><td>date</td><td>When the file was added to the phone.</td></tr>
+  <tr><td><code>played</code> (or <code>last played</code>)</td><td>date</td><td>When it last played (20 s or more). Songs last played before Dec 2026 count as "a long time ago".</td></tr>
+  <tr><td><code>hearted</code></td><td>yes/no</td><td>In this listener's ♥ Favourites.</td></tr>
+  <tr><td><code>rare</code></td><td>yes/no</td><td>"Rarely enjoyed": skipped far more often than finished.</td></tr>
+</table>
+<div class="note">There is <b>no</b> genre, year, mood, tempo, language, BPM or rating. If asked for these, use words that appear in titles, artists or folders (e.g. "christmas", "remix", "live", "OST", "acoustic") and say in your sentence that you did so.</div>
+
+<h2>3. Rule syntax</h2>
+<h3>Text fields</h3>
+<pre>title contains zelda
+title doesn't contain remix
+title is "can't help falling in love"
+title starts with haley
+file ends with .flac
+title contains (Zelda, Kirby, Pikmin)        ← brackets = ANY of these
+title doesn't contain (live, remix, karaoke) ← = NONE of these
+title has word OST                           ← whole word: OST won't match Ghost
+title doesn't have word live</pre>
+<ul>
+  <li>Case never matters. No wildcards needed for "contains".</li>
+  <li>Quote values that have commas, brackets or the words <code>and</code>, <code>or</code>, <code>not</code>, <code>in</code>, <code>sort</code>, <code>limit</code>. Unquoted words run until <code>and</code>/<code>or</code>: <code>title contains final fantasy</code> is fine.</li>
+</ul>
+<h3>Number fields</h3>
+<pre>plays30 >= 3
+skips > 5
+length < 3
+score >= 2
+plays = 0</pre>
+<p>Operators: <code>&gt;=</code> <code>&lt;=</code> <code>&gt;</code> <code>&lt;</code> <code>=</code> (words also work: at least, at most, more than, less than).</p>
+<h3>Date fields</h3>
+<pre>added in last 30 days
+added in last 2 weeks
+played more than 6 months ago     ← months are 30 days, years 365
+played in last 7 days
+played never                      ← never had a 20-second play
+played ever                       ← has been played at least once</pre>
+<p>"more than N days ago" does not include songs that were never played; add <code>or played never</code> if wanted.</p>
+<h3>Yes/no fields</h3>
+<pre>hearted is yes
+hearted is no
+not hearted
+rare is yes</pre>
+<h3>Combining</h3>
+<pre>title has word OST and title doesn't contain ghost
+title contains zelda or title contains kirby
+(title contains zelda or folder contains nintendo) and length > 3</pre>
+<p><code>and</code> binds tighter than <code>or</code>. Use brackets when mixing them.</p>
+<h3>Sort and limit (optional, at the end)</h3>
+<pre>... sort by added desc
+... sort by plays30 desc limit 20
+sort by added desc limit 15        ← no rules: applies to every song
+limit 50 sort by score desc        ← either order</pre>
+<p>Sort by any field except <code>anything</code> and <code>playlist</code>. <code>desc</code> = newest / highest first, <code>asc</code> = oldest / lowest / A to Z. Without a sort, Drift plays the list in its learning shuffle.</p>
+
+<h2>4. Examples: request → rules</h2>
+<table class="ex">
+  <tr><th>The person says</th><th>rules</th></tr>
+  <tr><td>Zelda, Kirby and Pikmin music</td><td><code>title contains (Zelda, Kirby, Pikmin)</code></td></tr>
+  <tr><td>Game soundtracks but not the Ghost of Yotei ones</td><td><code>title has word OST and title doesn't contain ghost</code></td></tr>
+  <tr><td>What I've been playing a lot lately</td><td><code>plays30 >= 3 sort by plays30 desc</code></td></tr>
+  <tr><td>Songs I haven't heard in ages</td><td><code>played more than 6 months ago sort by played asc</code></td></tr>
+  <tr><td>Stuff I've never listened to</td><td><code>played never sort by added desc</code></td></tr>
+  <tr><td>New music from this month</td><td><code>added in last 30 days sort by added desc</code></td></tr>
+  <tr><td>My 15 newest songs</td><td><code>sort by added desc limit 15</code></td></tr>
+  <tr><td>Favourites I've been ignoring</td><td><code>hearted is yes and plays30 = 0</code></td></tr>
+  <tr><td>Short songs for a quick drive, nothing I skip</td><td><code>length < 3.5 and rare is no</code></td></tr>
+  <tr><td>Long epic tracks</td><td><code>length > 6 sort by length desc</code></td></tr>
+  <tr><td>Songs I keep skipping, so I can delete them</td><td><code>rare is yes sort by skips desc</code></td></tr>
+  <tr><td>The shuffle's top 50 for me</td><td><code>sort by score desc limit 50</code></td></tr>
+  <tr><td>Christmas songs, no remixes</td><td><code>anything contains (christmas, xmas, santa, jingle) and title doesn't contain remix</code></td></tr>
+  <tr><td>Everything in my Road trip playlist I haven't hearted</td><td><code>playlist contains road trip and hearted is no</code></td></tr>
+  <tr><td>Bollywood songs (no genre field)</td><td><code>folder contains bollywood or anything contains (bollywood, hindi)</code> — and say you matched on names</td></tr>
+  <tr><td>Songs from the 80s (no year field)</td><td>Ask whether they keep them in a folder or have "80s" in titles, then e.g. <code>folder contains 80s or title contains 80s</code></td></tr>
+</table>
+
+<h2>5. Things to avoid</h2>
+<ul>
+  <li>Inventing fields (<code>genre</code>, <code>year</code>, <code>rating</code>) or operators (<code>like</code>, <code>matches</code>, regex). Drift will refuse them.</li>
+  <li>Putting two rules next to each other without <code>and</code>/<code>or</code>.</li>
+  <li>Several JSON blocks in one answer, or JSON with comments.</li>
+  <li>Wrapping <code>rules</code> as an array. It is one string.</li>
+</ul>
+
+<h2>6. The pattern (for app makers)</h2>
+<p>Drift uses a simple pattern any app can copy to let people build complex things with whichever AI they already use, with no AI built into the app:</p>
+<ol>
+  <li><b>One copy button.</b> The app gives the person a prompt that holds everything an AI needs: the fields, the syntax, examples, and a strict answer format. The person never has to read it.</li>
+  <li><b>The prompt ends by asking.</b> Its last line tells the AI to ask the person what they want, so the conversation starts on the right foot in any chat app.</li>
+  <li><b>A small, forgiving import.</b> The answer is a tiny JSON block with a version marker (<code>"drift-list": 1</code>). The app finds it inside whatever the AI wrote, checks it, explains problems in plain words, and shows a preview before anything is saved.</li>
+  <li><b>A page like this one</b> for AIs that can read links, and for people who want the details.</li>
+</ol>
+<p>No API keys, no costs, no data leaving the phone except what the person types into their own AI.</p>
+</main>
+</body>
+</html>
