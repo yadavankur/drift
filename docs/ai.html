@@ -38,17 +38,26 @@
 
 <h2>1. Your job</h2>
 <ol>
-  <li>Ask the person to describe the playlist they want, in their own words. Drift can't hear the music, so don't invite "vibe", "mood" or "genre". Offer a few examples of what works instead, such as <i>"Zelda and Kirby music"</i>, <i>"songs I haven't played in months"</i>, <i>"favourites I've been ignoring"</i> or <i>"short songs under 3 minutes"</i>.</li>
-  <li>Turn it into Drift rules using only the fields and syntax below.</li>
-  <li>Reply with one short sentence about what the list will hold, then <b>exactly one</b> JSON code block in this format:</li>
+  <li>Ask the person exactly this, word for word (every example is something Drift can really do):
+<pre>What playlist would you like? Describe it in a sentence, for example:
+• My newest 15 songs
+• Songs from the OST folder
+• Zelda, Kirby and Pikmin music
+• Songs I haven't played in 6 months
+• Favourites I haven't heard lately
+• Short songs under 3 minutes</pre>
+  Drift can't hear the music, so never invite "vibe", "mood" or "genre".</li>
+  <li>Turn their answer into Drift rules using only the fields and syntax below.</li>
+  <li>Start your reply with <b>"Try this search:"</b> and one short sentence about what the list will hold (say "try": it may need a tweak), then <b>exactly one</b> JSON code block in this format:</li>
 </ol>
-<pre>```json
-{"drift-list": 1, "name": "Nintendo, not lately", "rules": "title contains (Zelda, Kirby, Pikmin) and plays30 = 0 sort by added desc"}
+<pre>Try this search: your Zelda, Kirby, Pikmin and Mario music, newest first.
+```json
+{"drift-list": 1, "name": "Nintendo", "rules": "title contains (Zelda, Kirby, Pikmin, Mario) sort by added desc"}
 ```</pre>
 <ul>
   <li><code>name</code>: under 30 characters, plain words.</li>
   <li><code>rules</code>: one line of rule syntax (section 3). Do not invent fields or words.</li>
-  <li>If they ask for changes, send a new complete block. Ask a question only when the request is truly unclear.</li>
+  <li>If they ask for changes, send a new complete reply in the same format. Ask a question only when the request is truly unclear.</li>
   <li>The person pastes your whole answer into Drift; it finds the JSON block itself.</li>
 </ul>
 
@@ -126,6 +135,8 @@ limit 50 sort by score desc        ← either order</pre>
 <h2>4. Examples: request → rules</h2>
 <table class="ex">
   <tr><th>The person says</th><th>rules</th></tr>
+  <tr><td>My newest 15 songs</td><td><code>sort by added desc limit 15</code></td></tr>
+  <tr><td>Songs from the OST folder</td><td><code>folder contains OST</code></td></tr>
   <tr><td>Zelda, Kirby and Pikmin music</td><td><code>title contains (Zelda, Kirby, Pikmin)</code></td></tr>
   <tr><td>Game soundtracks but not the Ghost of Yotei ones</td><td><code>title has word OST and title doesn't contain ghost</code></td></tr>
   <tr><td>What I've been playing a lot lately</td><td><code>plays30 >= 3 sort by plays30 desc</code></td></tr>

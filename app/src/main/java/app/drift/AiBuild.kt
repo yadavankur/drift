@@ -18,7 +18,8 @@ object AiBuild {
 
     fun prompt(): String = buildString {
         appendLine("You are helping me make a smart playlist for Drift, my Android music player.")
-        appendLine("Drift builds the playlist itself from rules, so you only write the rules. Full guide: $GUIDE_URL")
+        appendLine("Drift builds the playlist itself from rules, so you only write the rules.")
+        appendLine("FIRST: if you can open web pages, read the full guide before replying: $GUIDE_URL")
         appendLine()
         appendLine("FIELDS (what a rule can look at):")
         for (k in Smart.Kind.entries) {
@@ -52,20 +53,30 @@ object AiBuild {
         appendLine("EXAMPLES:")
         for (t in Templates.all) appendLine("- ${t.name}: ${t.rules}")
         appendLine()
-        appendLine("ANSWER FORMAT: reply with one short sentence saying what the list will contain, then exactly one JSON code block:")
+        appendLine("ANSWER FORMAT: start your reply with the words \"Try this search:\" and one short sentence saying what the list")
+        appendLine("will contain (say \"try\" because it may need a tweak), then exactly one JSON code block:")
         appendLine("```json")
         appendLine("{\"$FORMAT\": 1, \"name\": \"Short playlist name\", \"rules\": \"title contains (Zelda, Kirby)\"}")
         appendLine("```")
         appendLine("Keep the name under 30 characters. Use only the fields and words above. Ask one short question only if the request is truly unclear.")
-        appendLine("If I ask for changes, send a new complete JSON block.")
+        appendLine("If I ask for changes, send a new complete reply in the same format.")
         appendLine()
-        appendLine("WHAT TO ASK: Drift can't hear the music, so it doesn't know mood, vibe, genre, tempo or year. It knows song names,")
-        appendLine("folders, artist/album tags (often empty on downloaded songs, but titles often include the artist), length, when songs were")
-        appendLine("added and played, how often they're played, skipped or finished, and which are hearted.")
-        appendLine("Now ask me to describe the playlist I want. Keep it short, don't mention vibe, mood or genre, and give 4 quick examples")
-        appendLine("of things I could say, e.g. \"Zelda and Kirby music\", \"songs I haven't played in months\",")
-        appendLine("\"favourites I've been ignoring\", \"short songs under 3 minutes\". Then wait for my answer.")
+        appendLine("Drift can't hear the music, so it doesn't know mood, vibe, genre, tempo or year.")
+        appendLine("Now ask me exactly this, word for word, and then wait for my answer:")
+        appendLine()
+        for (q in QUESTION) appendLine(q)
     }
+
+    /** The exact question the AI asks, with examples that are all things Drift can really do. */
+    val QUESTION = listOf(
+        "What playlist would you like? Describe it in a sentence, for example:",
+        "• My newest 15 songs",
+        "• Songs from the OST folder",
+        "• Zelda, Kirby and Pikmin music",
+        "• Songs I haven't played in 6 months",
+        "• Favourites I haven't heard lately",
+        "• Short songs under 3 minutes",
+    )
 
     data class Imported(val name: String, val group: Smart.Group)
 

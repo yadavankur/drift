@@ -207,7 +207,8 @@ class SmartAiTest {
     @Test fun promptExamplesAndFieldsAreReal() {
         val p = AiBuild.prompt()
         for (f in Smart.Field.entries) assertTrue(f.word, p.contains(f.word))
-        assertTrue(p.trimEnd().endsWith("Then wait for my answer."))
+        assertTrue(p.trimEnd().endsWith("Short songs under 3 minutes"))
+        assertTrue(p.contains("Try this search:"))
         // Every example line in the prompt parses.
         p.lines().filter { it.startsWith("- ") && Templates.all.any { t -> it.startsWith("- ${t.name}:") } }
             .forEach { Smart.parse(it.substringAfter(": ")) }
