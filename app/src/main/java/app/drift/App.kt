@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -356,6 +357,24 @@ fun DriftApp(controller: MediaController?) {
         for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId == id) c.removeMediaItem(i)
     }
 
+    // Back up / restore everything Drift knows (not the music itself).
+    var restoreFrom by remember { mutableStateOf<Pair<android.net.Uri, Backup.Summary>?>(null) }
+    var offerRestore by remember { mutableStateOf(Backup.freshInstall) }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { Backup.write(context, it) } }
+                .onSuccess { toast("Backed up. Keep that file somewhere safe.") }
+                .onFailure { toast("Couldn't save the backup: ${it.message}") }
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { Backup.summary(context, uri) }
+                .onSuccess { restoreFrom = uri to it }
+                .onFailure { toast(it.message ?: "Couldn't read that file") }
+        }
+    }
+
     val deleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -512,6 +531,8 @@ fun DriftApp(controller: MediaController?) {
                     braveName = BraveName.roll()
                     rewind = Rewind.pick(allTracks, store, rewind)
                 },
+                onBackup = { backupLauncher.launch(Backup.suggestedName()) },
+                onRestore = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) },
                 onRescan = {
                     // Files copied in by other apps (e.g. Termux) aren't in Android's media index
                     // until something asks for them to be scanned.
@@ -906,6 +927,52 @@ fun DriftApp(controller: MediaController?) {
 
     if (showWhatsNew) WhatsNewDialog(context) { showWhatsNew = false }
 
+    restoreFrom?.let { (uri, s) ->
+        val date = java.text.SimpleDateFormat("d MMM yyyy, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(s.date))
+        AlertDialog(
+            onDismissRequest = { restoreFrom = null },
+            containerColor = Deep,
+            title = { Text("Restore this backup?", color = TextHi) },
+            text = {
+                Text(
+                    "From $date (Drift ${s.version}): ${s.playlists} playlists, listeners ${s.listeners.joinToString(", ")}.\n\n" +
+                        "It replaces everything in Drift now: playlists, hearts, scores, history and settings. Your music files aren't touched. Drift will restart.",
+                    color = Mist,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { Backup.restore(context, uri) }
+                        .onSuccess { Backup.restart(context) }
+                        .onFailure { toast("Couldn't restore: ${it.message}"); restoreFrom = null }
+                }) { Text("Restore", color = Coral, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { restoreFrom = null }) { Text("Cancel", color = Mist) } },
+        )
+    }
+
+    if (offerRestore) {
+        AlertDialog(
+            onDismissRequest = { offerRestore = false },
+            containerColor = Deep,
+            title = { Text("Welcome to Drift", color = TextHi) },
+            text = {
+                Text(
+                    "Reinstalled? If you had Drift before, it may have left a daily backup in Download/Drift. " +
+                        "Restore it to get your playlists, hearts and history back.",
+                    color = Mist,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    offerRestore = false
+                    restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed"))
+                }) { Text("Restore a backup…", color = Coral, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { offerRestore = false }) { Text("Start fresh", color = Mist) } },
+        )
+    }
+
     rewind?.let { card ->
         RewindDialog(
             card,
@@ -1052,6 +1119,8 @@ internal fun Header(
     plainShuffle: Boolean,
     onTogglePlain: () -> Unit,
     onRescan: () -> Unit = {},
+    onBackup: () -> Unit = {},
+    onRestore: () -> Unit = {},
     animations: Boolean = true,
     onToggleAnimations: () -> Unit = {},
     logoIcon: Boolean = false,
@@ -1171,6 +1240,20 @@ internal fun Header(
                     )
                     HorizontalDivider(color = Mist.copy(alpha = 0.2f))
                 }
+                DropdownMenuItem(
+                    text = { Text("Back up my Drift data…", color = TextHi) },
+                    onClick = {
+                        onBackup()
+                        menu = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Restore from a backup…", color = TextHi) },
+                    onClick = {
+                        onRestore()
+                        menu = false
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text("Rescan music folder", color = TextHi) },
                     onClick = {

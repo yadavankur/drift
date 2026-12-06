@@ -25,6 +25,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Backup.checkFresh(this) // before anything creates Drift's files
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
             DriftTheme {
@@ -85,6 +86,9 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        // Once a day, refresh the automatic backup in Download/Drift (survives an uninstall).
+        val app = applicationContext
+        Thread { Backup.autoBackup(app) }.start()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         controllerState.value = null
