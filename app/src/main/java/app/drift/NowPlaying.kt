@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.ui.text.appendInlineContent
+import androidx.compose.ui.unit.em
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -107,7 +109,7 @@ private fun playlistText(label: String): AnnotatedString = buildAnnotatedString 
         val cp = label.codePointAt(i)
         val n = Character.charCount(cp)
         val s = label.substring(i, i + n)
-        if (isEmoji(cp)) withStyle(SpanStyle(fontSize = 22.sp)) { append(s) } else append(s)
+        if (isEmoji(cp)) withStyle(SpanStyle(fontSize = 18.sp)) { append(s) } else append(s)
         i += n
     }
 }
@@ -135,7 +137,9 @@ fun NowPlaying(
     onPrevTrack: () -> Unit = onPrev,
     onSeekBy: (Long) -> Unit = {},
     onInfo: () -> Unit = {},
-    playlistLabel: String? = null,
+    listener: Int = 0,
+    source: String? = null,
+    inLists: List<String> = emptyList(),
     animations: Boolean = true,
     sparkle: Boolean = false,
 ) {
@@ -305,19 +309,24 @@ fun NowPlaying(
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = TextHi, modifier = Modifier.size(32.dp))
                 }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (playlistLabel != null) {
-                        Text(
-                            playlistText(playlistLabel),
-                            color = Foam,
-                            style = MaterialTheme.typography.labelLarge,
-                            letterSpacing = 1.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Text("NOW DRIFTING", color = Mist, style = MaterialTheme.typography.labelMedium, letterSpacing = 3.sp)
-                    }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Who's listening, in their colour; below it, the list that's playing.
+                    Text(
+                        Profiles.label(listener),
+                        color = if (listener == Profiles.GUEST) TextHi else listenerColor(listener),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (source != null) playlistText("Drifting in \u201C$source\u201D") else AnnotatedString("Now drifting"),
+                        color = Mist,
+                        style = MaterialTheme.typography.labelMedium,
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 CastButton()
                 IconButton(onClick = onAddToPlaylist) {
@@ -421,7 +430,8 @@ fun NowPlaying(
                 Column(Modifier.weight(1f)) {
                     // Title, then the album in brackets (smaller, lighter). If it doesn't fit,
                     // it scrolls past once and then settles with "…".
-                    val heading = remember(track.id) {
+                    val inAnyList = inLists.isNotEmpty()
+                    val heading = remember(track.id, inAnyList) {
                         androidx.compose.ui.text.buildAnnotatedString {
                             append(track.title)
                             if (track.albumShown.isNotEmpty()) {
@@ -435,8 +445,29 @@ fun NowPlaying(
                                 append("  (${track.albumShown})")
                                 pop()
                             }
+                            // A small lists icon when the song is in any of your lists; tap it to see which.
+                            if (inAnyList) {
+                                append(" ")
+                                appendInlineContent("lists", "[lists]")
+                            }
                         }
                     }
+                    var showLists by remember(track.id) { mutableStateOf(false) }
+                    val listsIcon = mapOf(
+                        "lists" to androidx.compose.foundation.text.InlineTextContent(
+                            androidx.compose.ui.text.Placeholder(
+                                0.9.em, 0.9.em,
+                                androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter,
+                            ),
+                        ) {
+                            Icon(
+                                Icons.Rounded.QueueMusic,
+                                contentDescription = "In your lists",
+                                tint = Mist,
+                                modifier = Modifier.fillMaxSize().clickable { showLists = true },
+                            )
+                        },
+                    )
                     var overflows by remember(track.id) { mutableStateOf(false) }
                     var scrolled by remember(track.id) { mutableStateOf(false) }
                     LaunchedEffect(track.id, overflows) {
@@ -457,6 +488,7 @@ fun NowPlaying(
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
+                            inlineContent = listsIcon,
                             modifier = copyPress.basicMarquee(iterations = 1, initialDelayMillis = 900),
                         )
                     } else {
@@ -468,8 +500,20 @@ fun NowPlaying(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!scrolled && it.hasVisualOverflow) overflows = true },
+                            inlineContent = listsIcon,
                             modifier = copyPress,
                         )
+                    }
+                    DropdownMenu(expanded = showLists, onDismissRequest = { showLists = false }, containerColor = Deep) {
+                        Text(
+                            "In your lists",
+                            color = Mist,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                        inLists.forEach { name ->
+                            DropdownMenuItem(text = { Text(playlistText(name), color = TextHi) }, onClick = { showLists = false })
+                        }
                     }
                     DropdownMenu(expanded = copyMenu, onDismissRequest = { copyMenu = false }, containerColor = Deep) {
                         DropdownMenuItem(

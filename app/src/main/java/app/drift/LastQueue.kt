@@ -24,8 +24,21 @@ object LastQueue {
 
     private fun file(context: Context) = File(context.filesDir, "queue.json")
 
+    /** The list that's playing now, for Now Playing's "Drifting in …" (null: no particular list). */
+    val playing = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var loaded = false
+
+    /** Loads the last list's name once, so the label is right after a restart. */
+    fun init(context: Context) {
+        if (loaded) return
+        loaded = true
+        playing.value = source(context)
+    }
+
     /** Which list the next queue comes from, set when you start playing a list. */
     fun setSource(context: Context, name: String?) {
+        loaded = true
+        playing.value = name
         context.getSharedPreferences("drift", Context.MODE_PRIVATE).edit().putString("last_source", name).apply()
     }
 

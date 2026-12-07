@@ -92,11 +92,8 @@ fun matchesQuery(search: String, query: String, wholeWord: Boolean): Boolean {
     return Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(q) + "(?![\\p{L}\\p{N}])").containsMatchIn(search)
 }
 
-/** "Music · /Nintendo//OST/" for the car and lock screen. */
-fun Track.carSubtitle(): String {
-    val label = PlaylistStore.peek()?.playlistNamesFor(key)?.let { playlistLabel(it) }
-    return if (label != null) "$subtitle  ·  $label" else subtitle
-}
+/** The line under the song in the car and on the lock screen. (Which lists it's in no longer shows: #43.) */
+fun Track.carSubtitle(): String = subtitle
 
 val Track.art: Uri get() = ArtProvider.uriForTrack(this)
 

@@ -26,6 +26,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Backup.checkFresh(this) // before anything creates Drift's files
+        LastQueue.init(this)
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
             DriftTheme {
