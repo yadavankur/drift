@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -217,6 +218,7 @@ fun PlaylistDetail(
     onShuffle: () -> Unit,
     onMenu: (Track) -> Unit,
     emptyText: String,
+    onContinue: (() -> Unit)? = null,
     groupOf: ((Track) -> String)? = null,
     subtitleOf: ((Track) -> String)? = null,
 ) {
@@ -266,6 +268,12 @@ fun PlaylistDetail(
                 Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Coral)
                 Spacer(Modifier.width(6.dp))
                 Text("Shuffle", color = Coral)
+            }
+            // Pick up this list where you left it: same song, same spot, then shuffle on (#13).
+            if (onContinue != null) {
+                TextButton(onClick = onContinue) {
+                    Text("Continue", color = Foam, fontWeight = FontWeight.Bold)
+                }
             }
         }
         if (tracks.isEmpty()) {

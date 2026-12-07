@@ -333,16 +333,24 @@ fun DriftApp(controller: MediaController?) {
         )
     }
 
-    fun playFrom(list: List<Track>, index: Int, startMs: Long = 0L, shuffle: Boolean = false, source: String? = null) {
+    fun playFrom(list: List<Track>, index: Int, startMs: Long = 0L, shuffle: Boolean = false, source: String? = null, keepStart: Boolean = false) {
         val c = controller ?: return
         if (list.isEmpty()) return
         LastQueue.setSource(context, source) // so "pick up where you left off" knows the list
         c.shuffleModeEnabled = shuffle
-        // Shuffle: let the learned weights choose the first song too.
-        if (shuffle) c.setMediaItems(list.map { it.toMediaItem() }, true)
+        // Shuffle: let the learned weights choose the first song too (unless continuing from a song).
+        if (shuffle && !keepStart) c.setMediaItems(list.map { it.toMediaItem() }, true)
         else c.setMediaItems(list.map { it.toMediaItem() }, index, startMs)
         c.prepare()
         c.play()
+    }
+
+    /** "Continue" for a list: its remembered song, if it's still in the list and the list isn't already playing. */
+    fun continueSpot(name: String, list: List<Track>): Pair<Int, Long>? {
+        if (currentId != null && LastQueue.playing.value == name) return null
+        val s = LastQueue.spot(context, name) ?: return null
+        val i = list.indexOfFirst { it.id.toString() == s.id }
+        return if (i >= 0) i to s.positionMs else null
     }
 
     fun playNext(t: Track) {
@@ -641,6 +649,9 @@ fun DriftApp(controller: MediaController?) {
                             onEdit = null,
                             onPlay = { i -> playFrom(list, i, source = openAuto.name) },
                             onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = openAuto.name) },
+                            onContinue = continueSpot(openAuto.name, list)?.let { (i, pos) ->
+                                { playFrom(list, i, pos, shuffle = true, source = openAuto.name, keepStart = true) }
+                            },
                             onMenu = { t -> menuFor = MenuTarget(t, null) },
                             groupOf = if (openAuto.kind == AutoKind.History) ({ t -> historyGroup(PlayStats.lastPlayedAt(t.key)) }) else null,
                             subtitleOf = if (openAuto.kind == AutoKind.History) ({ t ->
@@ -667,6 +678,9 @@ fun DriftApp(controller: MediaController?) {
                             onEdit = if (open.isFavourites) null else ({ editPlaylist = open }),
                             onPlay = { i -> playFrom(list, i, source = open.name) },
                             onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = open.name) },
+                            onContinue = continueSpot(open.name, list)?.let { (i, pos) ->
+                                { playFrom(list, i, pos, shuffle = true, source = open.name, keepStart = true) }
+                            },
                             onMenu = { t -> menuFor = MenuTarget(t, if (open.isSearch) null else open.id) },
                             emptyText = if (open.isSearch) "Nothing matches this search right now."
                             else "Nothing here yet. Tap ⋮ on any track and choose Add to playlist.",

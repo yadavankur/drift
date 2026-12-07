@@ -55,6 +55,8 @@ object LastQueue {
             .put("ids", JSONArray(keep)).put("index", i).put("pos", if (keep.getOrNull(i) == cur) positionMs else 0L)
             .put("shuffle", shuffle).put("repeat", repeat)
         source(context)?.let { o.put("source", it) }
+        // Each list also remembers its own spot, for "Continue" (#13).
+        source(context)?.let { name -> keep.getOrNull(i)?.let { remember(context, name, it, o.optLong("pos")) } }
         runCatching {
             val f = file(context)
             val tmp = File(f.parentFile, f.name + ".tmp")
@@ -72,4 +74,36 @@ object LastQueue {
             o.optString("source").ifEmpty { null },
         )
     }.getOrNull()?.takeIf { it.ids.isNotEmpty() }
+
+    // ---- Each list's own spot: the song and position when you last played it (#13). ----
+
+    data class Spot(val id: String, val positionMs: Long)
+
+    private var spots: MutableMap<String, Spot>? = null
+    private fun spotsFile(context: Context) = File(context.filesDir, "spots.json")
+
+    private fun spots(context: Context): MutableMap<String, Spot> = spots ?: runCatching {
+        val o = JSONObject(spotsFile(context).readText())
+        o.keys().asSequence().associateWith { k ->
+            val e = o.getJSONObject(k)
+            Spot(e.getString("id"), e.optLong("pos"))
+        }.toMutableMap()
+    }.getOrElse { mutableMapOf() }.also { spots = it }
+
+    private fun remember(context: Context, list: String, id: String, positionMs: Long) {
+        val m = spots(context)
+        if (m[list] == Spot(id, positionMs)) return
+        m[list] = Spot(id, positionMs)
+        val o = JSONObject()
+        m.forEach { (k, v) -> o.put(k, JSONObject().put("id", v.id).put("pos", v.positionMs)) }
+        runCatching {
+            val f = spotsFile(context)
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(o.toString())
+            tmp.renameTo(f)
+        }
+    }
+
+    /** Where you were in [list] last time, if anywhere. */
+    fun spot(context: Context, list: String): Spot? = spots(context)[list]
 }
