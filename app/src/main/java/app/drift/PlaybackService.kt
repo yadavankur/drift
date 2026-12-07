@@ -105,7 +105,7 @@ class PlaybackService : MediaLibraryService() {
                 // A file opened from another app ("Open with Drift").
                 item.mediaId.startsWith("uri:") ->
                     item.buildUpon().setUri(android.net.Uri.parse(item.mediaId.removePrefix("uri:"))).build()
-                else -> car.plan(item.mediaId)?.let { it.tracks[it.start].toMediaItem() }
+                else -> car.plan(item.mediaId)?.let { it.tracks[it.start.coerceAtLeast(0)].toMediaItem() }
                     ?: item.mediaId.toLongOrNull()?.let { Catalog.byId(this)[it]?.toMediaItem() }
             }
         }.toMutableList()
