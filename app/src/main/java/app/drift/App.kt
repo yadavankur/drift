@@ -340,7 +340,8 @@ fun DriftApp(controller: MediaController?) {
 
     fun trackForKey(k: String): Track? = byKey[k] ?: k.toLongOrNull()?.let { byLongId[it] }
 
-    val autos = remember(tracks, byKey, statsVersion, scoreVersion) {
+    val flagsVersion = Flags.version.intValue
+    val autos = remember(tracks, byKey, statsVersion, scoreVersion, flagsVersion) {
         listOf(
             AutoList("auto:recent", "Recently added", AutoKind.Recent,
                 tracks.sortedByDescending { it.addedSec }.take(15), "newest 15"),
@@ -350,6 +351,8 @@ fun DriftApp(controller: MediaController?) {
                 PlayStats.history().mapNotNull { trackForKey(it) }, "last 50"),
             AutoList("auto:rare", "Rarely enjoyed", AutoKind.Rare,
                 tracks.filter { Scores.rarelyEnjoyed(it.key) }.sortedWith(compareByDescending<Track> { Scores.skipCount(it.key) - Scores.finishes(it.key) }.thenBy { Scores.listening(it.key) }), "delete candidates"),
+            AutoList("auto:flagged", "Flagged", AutoKind.Flagged,
+                Flags.list(context).mapNotNull { trackForKey(it) }, "for later"),
         )
     }
 
@@ -468,6 +471,7 @@ fun DriftApp(controller: MediaController?) {
                 PlayStats.renameKey(t.key, newKey)
             }
             store.renameKey(t.key, newKey)
+            Flags.renameKey(context, t.key, newKey)
             KeyAliases.add(t.key, newKey)
             Catalog.invalidate()
             scanKey++
@@ -532,6 +536,7 @@ fun DriftApp(controller: MediaController?) {
             PlayStats.renameKey(old, new)
         }
         store.renameKey(old, new)
+        Flags.renameKey(context, old, new)
         KeyAliases.add(old, new)
     }
 
@@ -1036,6 +1041,8 @@ fun DriftApp(controller: MediaController?) {
             onRename = { renameFor = t },
             onEditTags = if (FileEdit.canTag(t)) ({ tagsFor = listOf(t) }) else null,
             onTrim = if (FileEdit.canTrim(t)) ({ trimFor = t }) else null,
+            flagged = remember(flagsVersion, t.key) { Flags.isFlagged(context, t.key) },
+            onFlag = { toast(if (Flags.toggle(context, t.key)) "Flagged for later" else "Unflagged") },
         )
     }
 

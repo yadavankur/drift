@@ -32,6 +32,7 @@ class CarLibrary(private val context: Context) {
             add(listNode("auto:recent", "Recently added"))
             add(listNode("auto:top", "Most played"))
             add(listNode("auto:history", "History"))
+            if (Flags.list(context).isNotEmpty()) add(listNode("auto:flagged", "Flagged"))
         }
         parentId == "profiles" -> (0 until Profiles.COUNT).map { i -> profileItem(i) }
         // Yours first, with one shuffle across all of them; everyone else's in a folder (#53).
@@ -75,6 +76,7 @@ class CarLibrary(private val context: Context) {
             id == "auto:recent" -> base.sortedByDescending { it.addedSec }.take(15)
             id == "auto:top" -> PlayStats.mostPlayedMonth().mapNotNull { Catalog.trackForKey(context, it.first) }
             id == "auto:history" -> PlayStats.history().mapNotNull { Catalog.trackForKey(context, it) }
+            id == "auto:flagged" -> Flags.list(context).mapNotNull { Catalog.trackForKey(context, it) }
             id.startsWith("bucket:") -> {
                 val label = id.removePrefix("bucket:")
                 val now = System.currentTimeMillis() / 1000

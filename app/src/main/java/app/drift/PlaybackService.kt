@@ -38,6 +38,7 @@ class PlaybackService : MediaLibraryService() {
     private val back10 = SessionCommand("drift.BACK10", Bundle.EMPTY)
     private val fwd10 = SessionCommand("drift.FWD10", Bundle.EMPTY)
     private val favCmd = SessionCommand("drift.FAV", Bundle.EMPTY)
+    private val flagCmd = SessionCommand("drift.FLAG", Bundle.EMPTY)
     private val shuffleCmd = SessionCommand("drift.SHUFFLE", Bundle.EMPTY)
     private val repeatCmd = SessionCommand("drift.REPEAT", Bundle.EMPTY)
     private val profileCmd = SessionCommand("drift.PROFILE", Bundle.EMPTY)
@@ -56,6 +57,7 @@ class PlaybackService : MediaLibraryService() {
     private fun layout(): ImmutableList<CommandButton> {
         val p = session?.player
         val fav = currentTrack()?.let { store.isFavourite(it) } == true
+        val flagged = currentTrack()?.let { Flags.isFlagged(this, it.key) } == true
         val shuffle = p?.shuffleModeEnabled == true
         val repeat = p?.repeatMode ?: Player.REPEAT_MODE_OFF
         fun button(cmd: SessionCommand, name: String, icon: Int) =
@@ -85,6 +87,9 @@ class PlaybackService : MediaLibraryService() {
                     Profiles.GUEST -> R.drawable.ic_profile_guest
                     else -> R.drawable.ic_profile_1
                 }),
+            // Last, so on most car screens it lands in the ⋯ overflow (#54).
+            button(flagCmd, if (flagged) "Unflag" else "Flag for later",
+                if (flagged) R.drawable.ic_flag else R.drawable.ic_flag_border),
         )
     }
 
@@ -192,7 +197,7 @@ class PlaybackService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd).add(resumeCmd).add(sleepCmd).add(reloadCmd)
+                    .add(back10).add(fwd10).add(favCmd).add(flagCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd).add(resumeCmd).add(sleepCmd).add(reloadCmd)
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands)
@@ -215,6 +220,7 @@ class PlaybackService : MediaLibraryService() {
                         p.seekTo(if (d > 0) target.coerceAtMost(d - 500) else target)
                     }
                     favCmd.customAction -> currentTrack()?.let { store.toggleFavourite(it) }
+                    flagCmd.customAction -> currentTrack()?.let { Flags.toggle(this@PlaybackService, it.key); refreshLayout() }
                     shuffleCmd.customAction -> p.shuffleModeEnabled = !p.shuffleModeEnabled
                     profileCmd.customAction -> Profiles.next(this@PlaybackService)
                     resumeCmd.customAction -> (localPlayer as? LoopAwarePlayer)?.let { resumeSaved(it) }

@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.OutlinedFlag
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Favorite
@@ -93,6 +95,8 @@ fun TrackMenu(
     onTrim: (() -> Unit)? = null,
     quickList: Pair<String, Boolean>? = null,
     onQuickList: () -> Unit = {},
+    flagged: Boolean? = null,
+    onFlag: () -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
@@ -155,6 +159,12 @@ fun TrackMenu(
             MenuItem(Icons.Rounded.Edit, "Rename file…") { onDismiss(); onRename() }
             if (onEditTags != null) MenuItem(Icons.Rounded.Edit, "Edit tags…") { onDismiss(); onEditTags() }
             if (onTrim != null) MenuItem(Icons.Rounded.ContentCut, "Trim…") { onDismiss(); onTrim() }
+            // Flag it to deal with later (#54).
+            if (flagged != null) MenuItem(
+                if (flagged) Icons.Rounded.Flag else Icons.Rounded.OutlinedFlag,
+                if (flagged) "Unflag" else "Flag for later",
+                tint = if (flagged) Amber else TextHi,
+            ) { onFlag(); onDismiss() }
             if (onRemoveFromQueue != null) {
                 MenuItem(Icons.Rounded.RemoveCircleOutline, "Remove from queue") { onRemoveFromQueue(); onDismiss() }
             }

@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.32", listOf("Lists have owners: yours, and others' playlists", "New Lists screen: tiles, Shuffle all, floating search", "🚩 Flag a song for later, on the phone or in the car")),
         Release("0.31", listOf("Your circle in the corner: listeners and settings in one sheet", "Swipe in the queue: left removes, right plays next", "\u201CAdd to <your last list>\u201D in a song's menu")),
         Release("0.30", listOf("Edit tags: one song from its ⋮, or every song in a playlist", "Trim a song's start or end in the file itself (MP3, M4A), with Restore", "Set trim points by ear while the song plays")),
         Release("0.29", listOf("🌙 Sleep timer and ⏰ wake-up, from a playlist's ⋮", "Sleep and wake-up plays don't teach your shuffle", "Smoother listener tab")),
