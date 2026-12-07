@@ -34,8 +34,16 @@ class CarLibrary(private val context: Context) {
             add(listNode("auto:history", "History"))
         }
         parentId == "profiles" -> (0 until Profiles.COUNT).map { i -> profileItem(i) }
-        parentId == "tab:playlists" ->
-            store.playlists.filter { !it.isFavourites }.map { listNode("pl:${it.id}", it.name) }
+        // Yours first, with one shuffle across all of them; everyone else's in a folder (#53).
+        parentId == "tab:playlists" -> buildList {
+            if (!Profiles.isGuest()) add(shuffleItem("mine", "Shuffle all my lists"))
+            store.playlists.filter { it.isMine && !it.isFavourites }.forEach { add(listNode("pl:${it.id}", it.name)) }
+            if (store.playlists.any { !it.isMine && !it.isFavourites }) {
+                add(node("others", "Others' lists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS))
+            }
+        }
+        parentId == "others" ->
+            store.playlists.filter { !it.isMine && !it.isFavourites }.map { listNode("pl:${it.id}", it.name) }
         parentId == "tab:recent" -> {
             val now = System.currentTimeMillis() / 1000
             Catalog.base(context).sortedByDescending { it.addedSec }
@@ -61,6 +69,8 @@ class CarLibrary(private val context: Context) {
         val byKey = Catalog.byKey(context)
         return when {
             id == "all" -> base
+            id == "mine" -> store.playlists.filter { it.isMine }
+                .flatMap { store.resolve(it, byId, byKey, base) }.distinctBy { it.key }
             id.startsWith("pl:") -> store.get(id.removePrefix("pl:"))?.let { store.resolve(it, byId, byKey, base) }.orEmpty()
             id == "auto:recent" -> base.sortedByDescending { it.addedSec }.take(15)
             id == "auto:top" -> PlayStats.mostPlayedMonth().mapNotNull { Catalog.trackForKey(context, it.first) }
@@ -131,6 +141,8 @@ class CarLibrary(private val context: Context) {
 
     fun item(id: String): MediaItem? {
         if (id == "root") return root()
+        if (id == "mine") return node("mine", "All my playlists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_PLAYLIST)
+        if (id == "others") return node("others", "Others' lists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
         if (id == "profiles") return node("profiles", "Listening: ${Profiles.label()}", "Tap to switch", playable = false,
             type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
         if (id.startsWith("profile:")) return id.removePrefix("profile:").toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT }?.let { profileItem(it) }
