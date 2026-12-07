@@ -59,6 +59,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -417,18 +418,58 @@ fun NowPlaying(
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        track.title,
-                        color = TextHi,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    // Title, then the album in brackets (smaller, lighter). If it doesn't fit,
+                    // it scrolls past once and then settles with "…".
+                    val heading = remember(track.id) {
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(track.title)
+                            if (track.albumShown.isNotEmpty()) {
+                                pushStyle(
+                                    androidx.compose.ui.text.SpanStyle(
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = androidx.compose.ui.unit.TextUnit(0.72f, androidx.compose.ui.unit.TextUnitType.Em),
+                                        color = TextHi.copy(alpha = 0.72f),
+                                    )
+                                )
+                                append("  (${track.albumShown})")
+                                pop()
+                            }
+                        }
+                    }
+                    var overflows by remember(track.id) { mutableStateOf(false) }
+                    var scrolled by remember(track.id) { mutableStateOf(false) }
+                    LaunchedEffect(track.id, overflows) {
+                        if (overflows && !scrolled) {
+                            kotlinx.coroutines.delay(1200L + heading.length * 160L)
+                            scrolled = true
+                        }
+                    }
+                    val copyPress = Modifier.pointerInput(track.id) {
                         // Long-press the title to copy it.
-                        modifier = Modifier.pointerInput(track.id) {
-                            detectTapGestures(onLongPress = { copyMenu = true })
-                        },
-                    )
+                        detectTapGestures(onLongPress = { copyMenu = true })
+                    }
+                    if (overflows && !scrolled) {
+                        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+                        Text(
+                            heading,
+                            color = TextHi,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = copyPress.basicMarquee(iterations = 1, initialDelayMillis = 900),
+                        )
+                    } else {
+                        Text(
+                            heading,
+                            color = TextHi,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!scrolled && it.hasVisualOverflow) overflows = true },
+                            modifier = copyPress,
+                        )
+                    }
                     DropdownMenu(expanded = copyMenu, onDismissRequest = { copyMenu = false }, containerColor = Deep) {
                         DropdownMenuItem(
                             text = { Text("Copy full name", color = TextHi) },
@@ -448,7 +489,7 @@ fun NowPlaying(
                         )
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(track.subtitle, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.underTitle, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(contentAlignment = Alignment.Center) {
                     IconButton(onClick = {

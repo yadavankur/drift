@@ -92,7 +92,14 @@ fun TrackMenu(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(track.title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text(track.subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // The full details: every artist, the album tag and the folder.
+                    val more = listOfNotNull(
+                        track.artist.takeIf { it.isNotBlank() && it != track.subtitle.substringBefore(" (").substringBefore(" /") }?.let { "Artists: $it" },
+                        track.album.takeIf { it.isNotBlank() }?.let { "Album: $it" },
+                        track.folder.trim('/').takeIf { it.isNotBlank() }?.let { "Folder: $it" },
+                    )
+                    more.forEach { Text(it, color = Mist.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
             MenuItem(Icons.Rounded.QueuePlayNext, "Play next") { onPlayNext(); onDismiss() }

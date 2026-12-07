@@ -26,6 +26,11 @@ data class Track(
     val key: String,
     val artist: String = "",
     val album: String = "",
+    /** The album / folder as shown (empty when it adds nothing): see [SongLine]. */
+    val albumShown: String = "",
+    val folderShown: String = "",
+    /** Under the title in Now Playing (artists, or artists /folder/ when there's no album). */
+    val underTitle: String = "",
 )
 
 /** A song as rule playlists see it, with the current listener's stats. */
@@ -113,6 +118,7 @@ object Library {
 
     @Suppress("DEPRECATION")
     fun scan(context: Context): List<Track> {
+        val base = context.getSharedPreferences("drift", Context.MODE_PRIVATE).getString("base_folder", null) ?: "Music/"
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val folderColumn =
             if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA
@@ -146,9 +152,9 @@ object Library {
                 val id = c.getLong(idCol)
                 val raw = c.getString(titleCol) ?: "Unknown"
                 val title = Names.clean(raw)
-                val subtitle = known(c.getString(artistCol))
-                    ?: known(c.getString(albumCol))
-                    ?: "Unknown artist"
+                val folderPath = normaliseFolder(c.getString(folderCol))
+                val parts = SongLine.of(title, known(c.getString(artistCol)), known(c.getString(albumCol)), folderPath, base)
+                val subtitle = parts.line
                 val duration = c.getLong(durCol)
                 val fileName = c.getString(nameCol) ?: raw
                 out += Track(
@@ -159,13 +165,16 @@ object Library {
                     durationMs = duration,
                     addedSec = c.getLong(addedCol),
                     uri = ContentUris.withAppendedId(collection, id),
-                    folder = normaliseFolder(c.getString(folderCol)),
+                    folder = folderPath,
                     fileName = fileName,
                     sizeBytes = c.getLong(sizeCol),
                     mime = c.getString(mimeCol) ?: "audio",
                     key = "${fileName.lowercase()}|${duration / 1000}",
                     artist = known(c.getString(artistCol)).orEmpty(),
                     album = known(c.getString(albumCol)).orEmpty(),
+                    albumShown = parts.album,
+                    folderShown = parts.folder,
+                    underTitle = parts.underTitle,
                 )
             }
         }

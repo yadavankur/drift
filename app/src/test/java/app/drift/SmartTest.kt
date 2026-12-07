@@ -215,3 +215,29 @@ class SmartAiTest {
         println("prompt length: ${p.length} chars")
     }
 }
+
+class SongLineTest {
+    private fun line(title: String, artist: String?, album: String?, folder: String, base: String? = "Music/") =
+        SongLine.of(title, artist, album, folder, base).line
+
+    @Test fun examples() {
+        assertEquals("Patrick Doyle (Thor)", line("Can You See Jane?", "Patrick Doyle", "Thor", "Music/"))
+        assertEquals("Hans Zimmer, A. R. Rahman /OST/", line("Rama Theme", "Hans Zimmer, A. R. Rahman", "OST", "Music/OST/"))
+        assertEquals("Ramin Djawadi", line("Paint It Black", "Ramin Djawadi", "Music", "Music/"))
+        assertEquals("/Download/", line("Caravan Village Dusk", null, "Download", "Download/"))
+        assertEquals("", line("Song", "<unknown>", "Music", "Music/"))
+    }
+
+    @Test fun twoArtistsAtMost() {
+        assertEquals("A, B", line("x", "A, B & C", null, "Music/"))
+        assertEquals("Atif Aslam, Shreya Ghoshal", line("x", "Atif Aslam feat. Shreya Ghoshal", null, "Music/"))
+    }
+
+    @Test fun albumSkippedWhenRedundant() {
+        assertEquals("Hans Zimmer", line("Ramayana (The Introduction)", "Hans Zimmer", "Ramayana", "Music/"))
+        assertEquals("Adele", line("Hello", "Adele", "Adele", "Music/"))
+        val p = SongLine.of("Can You See Jane?", "Patrick Doyle", "Thor", "Music/", "Music/")
+        assertEquals("Patrick Doyle", p.underTitle)
+        assertEquals("Hans Zimmer /OST/", SongLine.of("Rama Theme", "Hans Zimmer", null, "Music/OST/", "Music/").underTitle)
+    }
+}
