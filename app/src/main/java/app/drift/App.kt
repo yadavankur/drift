@@ -212,8 +212,10 @@ fun DriftApp(controller: MediaController?) {
     var pickPlaylistFor by remember { mutableStateOf<List<Track>?>(null) }
     var newPlaylistWith by remember { mutableStateOf<List<Track>?>(null) }
     // The last curated list you added a song to, for the one-tap "Add to <list>" (#49).
-    var lastListId by remember { mutableStateOf(prefs.getString("last_list", null)) }
-    fun rememberList(id: String) { lastListId = id; prefs.edit().putString("last_list", id).apply() }
+    // Each listener has their own.
+    val listOwner = Profiles.current.intValue
+    var lastListId by remember(listOwner) { mutableStateOf(prefs.getString("last_list_$listOwner", null)) }
+    fun rememberList(id: String) { lastListId = id; prefs.edit().putString("last_list_$listOwner", id).apply() }
     var editPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var infoFor by remember { mutableStateOf<Track?>(null) }
     var showFolders by remember { mutableStateOf(false) }
@@ -976,12 +978,9 @@ fun DriftApp(controller: MediaController?) {
             },
             onQuickList = {
                 val q = lastListId?.let { store.get(it) }
-                if (q != null) {
-                    if (q.entries.any { it.key == t.key }) {
-                        store.remove(q.id, t); toast("Removed from ${q.name}")
-                    } else {
-                        store.add(q.id, listOf(t)); toast("Added to ${q.name}")
-                    }
+                // Already in it: nothing to do (a song can be in many lists; removing lives elsewhere).
+                if (q != null && q.entries.none { it.key == t.key }) {
+                    store.add(q.id, listOf(t)); toast("Added to ${q.name}")
                 }
             },
             onFavourite = {
@@ -1063,9 +1062,9 @@ fun DriftApp(controller: MediaController?) {
             confirmLabel = "Create",
             onConfirm = { name ->
                 val p = store.create(name)
+                rememberList(p.id) // a new list is the one you're filling now
                 if (with.isNotEmpty()) {
                     store.add(p.id, with)
-                    rememberList(p.id)
                     toast("Added to ${p.name}")
                 }
                 newPlaylistWith = null
@@ -1355,7 +1354,6 @@ internal fun Header(
         }
     }
     Box {
-    ListenerStrip()
     Row(
         Modifier
             .fillMaxWidth()
@@ -1418,9 +1416,6 @@ internal fun Header(
                 .pointerInput(Unit) { detectTapGestures(onTap = { nextHeader() }) },
         )
         Spacer(Modifier.weight(1f))
-        // Who's listening (#43): tap to switch.
-        ListenerChip(onClick = { menu = true })
-        Spacer(Modifier.width(8.dp))
         Row(
             Modifier
                 .padding(bottom = 4.dp)
@@ -1440,87 +1435,28 @@ internal fun Header(
             )
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Choose folder", tint = Mist, modifier = Modifier.size(18.dp))
         }
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Settings", tint = Mist)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Deep) {
-                if (profileNames.size > 1) {
-                    Text("Who's listening", color = Mist, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                    profileNames.forEachIndexed { i, n ->
-                        DropdownMenuItem(
-                            text = { Text(n, color = if (i == currentProfile) Coral else TextHi) },
-                            trailingIcon = {
-                                if (i == currentProfile) Icon(Icons.Rounded.Check, contentDescription = "Listening now", tint = Coral)
-                            },
-                            onClick = {
-                                onSwitchProfile(i)
-                                menu = false
-                            },
-                        )
-                    }
-                    if (currentProfile != Profiles.GUEST) DropdownMenuItem(
-                        text = { Text("Rename ${profileNames.getOrElse(currentProfile) { "" }}…", color = Mist) },
-                        onClick = {
-                            onRenameProfile()
-                            menu = false
-                        },
-                    )
-                    HorizontalDivider(color = Mist.copy(alpha = 0.2f))
-                }
-                DropdownMenuItem(
-                    text = { Text("Back up my Drift data…", color = TextHi) },
-                    onClick = {
-                        onBackup()
-                        menu = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Restore from a backup…", color = TextHi) },
-                    onClick = {
-                        onRestore()
-                        menu = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Rescan music folder", color = TextHi) },
-                    onClick = {
-                        onRescan()
-                        menu = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Plain random shuffle", color = TextHi) },
-                    trailingIcon = {
-                        Checkbox(
-                            checked = plainShuffle,
-                            onCheckedChange = null,
-                            colors = CheckboxDefaults.colors(checkedColor = Coral, checkmarkColor = Ink),
-                        )
-                    },
-                    onClick = {
-                        onTogglePlain()
-                        menu = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Animations", color = TextHi) },
-                    trailingIcon = {
-                        Checkbox(
-                            checked = animations,
-                            onCheckedChange = null,
-                            colors = CheckboxDefaults.colors(checkedColor = Coral, checkmarkColor = Ink),
-                        )
-                    },
-                    onClick = {
-                        onToggleAnimations()
-                        menu = false
-                    },
-                )
-            }
-        }
+        Spacer(Modifier.width(10.dp))
+        // Who's listening, in the corner (#48): tap for listeners and settings.
+        Box(Modifier.padding(bottom = 2.dp)) { ListenerAvatar(onClick = { menu = true }) }
     }
+    // Over the header: the band with the listener's name after a switch.
+    ListenerStrip()
+    }
+    if (menu) {
+        ListenerSheet(
+            names = profileNames,
+            current = currentProfile,
+            onSwitch = { onSwitchProfile(it); menu = false },
+            onRename = { onRenameProfile(); menu = false },
+            onBackup = { onBackup(); menu = false },
+            onRestore = { onRestore(); menu = false },
+            onRescan = { onRescan(); menu = false },
+            plainShuffle = plainShuffle,
+            onTogglePlain = onTogglePlain,
+            animations = animations,
+            onToggleAnimations = onToggleAnimations,
+            onDismiss = { menu = false },
+        )
     }
 }
 

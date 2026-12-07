@@ -46,34 +46,55 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 
 /**
- * Who's listening (#43). For 5 seconds after Drift opens (or after switching), a tab with the
- * listener's name hangs from a status-bar strip in their colour; then it shrinks to stacked
- * circles, the current listener in front. Tap either to switch.
+ * Who's listening (#43, #48). A circle in the corner in the listener's colour, with tiny crescents
+ * of the others peeking from behind it; tap it for the listener sheet (switch, rename, settings).
+ * After a switch (and when Drift opens) a band in the listener's colour shows their full name
+ * under the status bar for a couple of seconds, then fades away.
  */
 object ListenerChipState {
-    /** True while the full name and colour strip are showing. */
+    /** True while the coloured band with the name is showing. */
     val expanded = mutableStateOf(true)
-    val chipTop = mutableIntStateOf(0)
 }
 
-private fun bg(i: Int): Color = if (i == Profiles.GUEST) Color.Black else listenerColor(i)
-private fun fg(i: Int): Color = if (i == Profiles.GUEST) Color.White else Ink
+internal fun bg(i: Int): Color = if (i == Profiles.GUEST) Color.Black else listenerColor(i)
+internal fun fg(i: Int): Color = if (i == Profiles.GUEST) Color.White else Ink
+/** Guest's crescent is white: black wouldn't show on the dark header. */
+private fun edge(i: Int): Color = if (i == Profiles.GUEST) Color.White else listenerColor(i)
 
-private fun initial(i: Int): String =
+internal fun initial(i: Int): String =
     if (i == Profiles.GUEST) "👻" else Profiles.name(i).trim().let { n ->
         if (n.isEmpty()) "?" else String(Character.toChars(n.codePointAt(0))).uppercase()
     }
 
-/** The coloured strip behind the status bar, while the full chip is showing. */
+/** The band in the listener's colour with their full name, for a couple of seconds after a switch. */
 @Composable
 fun ListenerStrip() {
     val cur = Profiles.current.intValue
-    val expanded by ListenerChipState.expanded
-    val color by animateColorAsState(if (expanded) bg(cur) else Color.Transparent, tween(400), label = "strip")
+    var expanded by ListenerChipState.expanded
+    LaunchedEffect(cur) {
+        expanded = true
+        delay(2_500)
+        expanded = false
+    }
+    val alpha by androidx.compose.animation.core.animateFloatAsState(if (expanded) 1f else 0f, tween(500), label = "band")
     val view = LocalView.current
     SideEffect {
         // Dark status-bar icons on the light colours; light ones otherwise.
@@ -81,82 +102,193 @@ fun ListenerStrip() {
             WindowCompat.getInsetsController(w, view).isAppearanceLightStatusBars = expanded && cur != Profiles.GUEST
         }
     }
-    Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(color))
+    if (alpha > 0f) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer { this.alpha = alpha }
+                .background(bg(cur))
+                .statusBarsPadding()
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                Profiles.label(cur),
+                color = fg(cur),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
+    }
+}
+
+/** A listener's circle: their colour and initial (👻 on black for Guest). */
+@Composable
+fun ListenerCircle(i: Int, size: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(bg(i))
+            .then(if (i == Profiles.GUEST) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            initial(i),
+            color = fg(i),
+            fontWeight = FontWeight.Bold,
+            fontSize = (size.value * 0.45f).sp,
+        )
+    }
+}
+
+/** The corner circle with the others' crescents peeking out on its left. */
+@Composable
+fun ListenerAvatar(onClick: () -> Unit) {
+    val cur = Profiles.current.intValue
+    val others = (0 until Profiles.COUNT).filter { it != cur }
+    val size = 34.dp
+    val peek = 4.dp
+    Box(
+        Modifier
+            .size(width = size + peek * others.size, height = size)
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .drawBehind {
+                val r = size.toPx() / 2
+                val cy = this.size.height / 2
+                val right = this.size.width - r
+                // Farthest first; each sits a little further left, so only a thin crescent shows.
+                others.reversed().forEachIndexed { k, i ->
+                    val n = others.size - k
+                    drawCircle(edge(i), radius = r - 1.dp.toPx(), center = Offset(right - peek.toPx() * n, cy))
+                    drawCircle(Ink, radius = r, center = Offset(right - peek.toPx() * (n - 1), cy))
+                }
+            },
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        ListenerCircle(cur, size)
+    }
+}
+
+/**
+ * The listener sheet (#48), like Google's account sheet: who's listening (✎ to rename), everyone else
+ * one tap away, then Drift's settings.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ListenerSheet(
+    names: List<String>,
+    current: Int,
+    onSwitch: (Int) -> Unit,
+    onRename: () -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit,
+    onRescan: () -> Unit,
+    plainShuffle: Boolean,
+    onTogglePlain: () -> Unit,
+    animations: Boolean,
+    onToggleAnimations: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            // The current listener.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Ink)
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    ListenerCircle(current, 64.dp)
+                    if (current != Profiles.GUEST) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 4.dp, y = 4.dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Deep)
+                                .border(2.dp, Ink, CircleShape)
+                                .clickable(onClick = onRename),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = TextHi, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        names.getOrElse(current) { "" },
+                        color = TextHi,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (current == Profiles.GUEST) "Listening, not learning" else "Listening now",
+                        color = Mist,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // Everyone else.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink)) {
+                names.indices.filter { it != current }.forEach { i ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onSwitch(i) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ListenerCircle(i, 36.dp)
+                        Spacer(Modifier.width(16.dp))
+                        Text(names[i], color = TextHi, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("Switch", color = Mist, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // Settings.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink)) {
+                SheetRow(Icons.Rounded.Backup, "Back up my Drift data…", onClick = onBackup)
+                SheetRow(Icons.Rounded.Restore, "Restore from a backup…", onClick = onRestore)
+                SheetRow(Icons.Rounded.Refresh, "Rescan music folder", onClick = onRescan)
+                SheetRow(Icons.Rounded.Shuffle, "Plain random shuffle", checked = plainShuffle, onClick = onTogglePlain)
+                SheetRow(Icons.Rounded.AutoAwesome, "Animations", checked = animations, onClick = onToggleAnimations)
+            }
+        }
+    }
 }
 
 @Composable
-fun ListenerChip(onClick: () -> Unit) {
-    val cur = Profiles.current.intValue
-    var expanded by ListenerChipState.expanded
-    LaunchedEffect(cur) {
-        expanded = true
-        delay(5_000)
-        expanded = false
-    }
-    val density = LocalDensity.current
-    val stripBottom = WindowInsets.statusBars.getTop(density)
-    var top by remember { mutableIntStateOf(0) }
-    if (expanded) {
-        val color = bg(cur)
-        val name = Profiles.label(cur).let { if (it.length > 8) it.take(7) + "…" else it }
-        Row(
-            Modifier
-                .onGloballyPositioned { top = it.positionInRoot().y.toInt() }
-                // Reach up to the strip so the chip hangs from it like a tab, its sides flaring
-                // out in smooth curves where they meet the strip (Ankur's sketch, 7 Dec).
-                .drawBehind {
-                    val gap = (top - stripBottom).coerceAtLeast(0).toFloat()
-                    val w = size.width
-                    val h = size.height
-                    val r = maxOf(gap, 16.dp.toPx())
-                    val br = 14.dp.toPx()
-                    val path = Path().apply {
-                        moveTo(-r, -gap)
-                        quadraticBezierTo(0f, -gap, 0f, -gap + r)
-                        lineTo(0f, h - br)
-                        quadraticBezierTo(0f, h, br, h)
-                        lineTo(w - br, h)
-                        quadraticBezierTo(w, h, w, h - br)
-                        lineTo(w, -gap + r)
-                        quadraticBezierTo(w, -gap, w + r, -gap)
-                        close()
-                    }
-                    drawPath(path, color)
-                }
-                .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
-                .clickable(onClick = onClick)
-                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, color = fg(cur), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Switch listener", tint = fg(cur), modifier = Modifier.size(18.dp))
-        }
-    } else {
-        // Stacked: the others peek out from behind, the current listener in front.
-        val others = (0 until Profiles.COUNT).filter { it != cur }.reversed()
-        val size = 30.dp
-        val step = 9.dp
-        Box(
-            Modifier
-                .padding(bottom = 2.dp)
-                .width(size + step * others.size)
-                .clip(RoundedCornerShape(50))
-                .clickable(onClick = onClick),
-        ) {
-            (others + cur).forEachIndexed { k, i ->
-                Box(
-                    Modifier
-                        .offset(x = step * k)
-                        .size(size)
-                        .clip(CircleShape)
-                        .background(bg(i))
-                        .border(2.dp, Ink, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (i == cur) Text(initial(i), color = fg(i), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                }
-            }
+private fun SheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, checked: Boolean? = null, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = Mist)
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = TextHi, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (checked != null) {
+            androidx.compose.material3.Switch(
+                checked = checked,
+                onCheckedChange = { onClick() },
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+            )
         }
     }
 }

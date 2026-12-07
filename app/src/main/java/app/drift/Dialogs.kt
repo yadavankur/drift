@@ -114,11 +114,11 @@ fun TrackMenu(
             }
             MenuItem(Icons.Rounded.QueuePlayNext, "Play next") { onPlayNext(); onDismiss() }
             if (onRemoveFromQueue == null) MenuItem(Icons.Rounded.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
-            // One tap for the list you last added to (#49); tap again to take it back out.
+            // One tap for the list you last added to (#49). Already there: it just says so.
             quickList?.let { (name, inIt) ->
                 MenuItem(
                     if (inIt) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
-                    if (inIt) "Remove from $name" else "Add to $name",
+                    if (inIt) "In $name" else "Add to $name",
                     tint = if (inIt) Foam else TextHi,
                 ) { onQuickList(); onDismiss() }
             }
