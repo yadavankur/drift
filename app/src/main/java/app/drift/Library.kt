@@ -168,7 +168,7 @@ object Library {
                     mime = c.getString(mimeCol) ?: "audio",
                     key = "${fileName.lowercase()}|${duration / 1000}",
                     artist = known(c.getString(artistCol)).orEmpty(),
-                    album = known(c.getString(albumCol)).orEmpty(),
+                    album = SongLine.realAlbum(known(c.getString(albumCol)), folderPath),
                     albumShown = parts.album,
                     folderShown = parts.folder,
                     underTitle = parts.underTitle,

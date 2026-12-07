@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +32,8 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.PlaylistAddCheck
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -86,6 +91,8 @@ fun TrackMenu(
     onRemoveFromQueue: (() -> Unit)? = null,
     onEditTags: (() -> Unit)? = null,
     onTrim: (() -> Unit)? = null,
+    quickList: Pair<String, Boolean>? = null,
+    onQuickList: () -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
@@ -107,6 +114,14 @@ fun TrackMenu(
             }
             MenuItem(Icons.Rounded.QueuePlayNext, "Play next") { onPlayNext(); onDismiss() }
             if (onRemoveFromQueue == null) MenuItem(Icons.Rounded.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
+            // One tap for the list you last added to (#49); tap again to take it back out.
+            quickList?.let { (name, inIt) ->
+                MenuItem(
+                    if (inIt) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
+                    if (inIt) "Remove from $name" else "Add to $name",
+                    tint = if (inIt) Foam else TextHi,
+                ) { onQuickList(); onDismiss() }
+            }
             MenuItem(Icons.Rounded.PlaylistAdd, "Add to playlist…") { onDismiss(); onAddToPlaylist() }
             MenuItem(
                 if (isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -460,6 +475,7 @@ fun QueueSheet(
     onJump: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     onMenu: (Int, Track) -> Unit = { _, _ -> },
+    onPlayNext: (Int) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (currentPos - 2).coerceAtLeast(0))
@@ -475,9 +491,47 @@ fun QueueSheet(
             itemsIndexed(entries, key = { _, e -> e.index }) { pos, e ->
                 val isCurrent = pos == currentPos
                 val title = e.track?.title ?: "Missing track"
+                // Swipe left: take it out of the queue. Swipe right: play it next (#47). Never touches playlists.
+                val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState(
+                    confirmValueChange = { v ->
+                        when (v) {
+                            androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> onRemove(e.index)
+                            androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> onPlayNext(e.index)
+                            else -> {}
+                        }
+                        false // the list itself updates; snap the row back
+                    },
+                )
+                androidx.compose.material3.SwipeToDismissBox(
+                    state = swipe,
+                    enableDismissFromStartToEnd = !isCurrent && pos != currentPos + 1,
+                    enableDismissFromEndToStart = !isCurrent,
+                    backgroundContent = {
+                        val toLeft = swipe.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart
+                        val toRight = swipe.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
+                        Row(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    when {
+                                        toLeft -> Danger.copy(alpha = 0.25f)
+                                        toRight -> Foam.copy(alpha = 0.20f)
+                                        else -> Color.Transparent
+                                    },
+                                )
+                                .padding(horizontal = 24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = if (toLeft) Arrangement.End else Arrangement.Start,
+                        ) {
+                            if (toRight) Text("Play next", color = Foam, fontWeight = FontWeight.Bold)
+                            if (toLeft) Text("Remove", color = Danger, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .background(Deep)
                         .alpha(if (pos < currentPos) 0.5f else 1f)
                         .background(if (isCurrent) Coral.copy(alpha = 0.10f) else Color.Transparent)
                         .combinedClickable(
@@ -516,6 +570,7 @@ fun QueueSheet(
                             Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = Mist)
                         }
                     }
+                }
                 }
             }
         }
@@ -801,8 +856,18 @@ fun TrimDialog(
                         }
                     }
                     Row {
-                        TextButton(onClick = { onSeek(start) }) { Text("▶ Hear start", color = Foam) }
-                        TextButton(onClick = { onSeek((end - 5000).coerceAtLeast(start)) }) { Text("▶ Hear end", color = Foam) }
+                        // Listen to each edge before cutting (#51).
+                        androidx.compose.material3.OutlinedButton(onClick = { onSeek(start) }) {
+                            Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = Foam, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Start", color = Foam)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        androidx.compose.material3.OutlinedButton(onClick = { onSeek((end - 5000).coerceAtLeast(start)) }) {
+                            Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = Foam, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("End", color = Foam)
+                        }
                     }
                 } else {
                     Spacer(Modifier.height(4.dp))

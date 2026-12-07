@@ -26,6 +26,13 @@ object SongLine {
      * [folder] is the song's folder path ("Music/OST/"); [base] is the chosen music folder, which is skipped
      * because every song is in it.
      */
+    /** The album tag, or "" when Android just filled in the folder's name (#50). */
+    fun realAlbum(albumTag: String?, folder: String): String {
+        val a = albumTag?.trim().orEmpty()
+        if (a.isEmpty() || a.lowercase() in junk) return ""
+        return if (norm(a) == norm(folder.trim().trim('/').substringAfterLast('/'))) "" else a
+    }
+
     fun of(title: String, artistTag: String?, albumTag: String?, folder: String, base: String?): Parts {
         val artistList = artistTag?.trim().orEmpty()
             .takeIf { it.lowercase() !in junk }

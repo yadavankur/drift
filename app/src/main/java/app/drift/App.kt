@@ -211,6 +211,9 @@ fun DriftApp(controller: MediaController?) {
     var menuFor by remember { mutableStateOf<MenuTarget?>(null) }
     var pickPlaylistFor by remember { mutableStateOf<List<Track>?>(null) }
     var newPlaylistWith by remember { mutableStateOf<List<Track>?>(null) }
+    // The last curated list you added a song to, for the one-tap "Add to <list>" (#49).
+    var lastListId by remember { mutableStateOf(prefs.getString("last_list", null)) }
+    fun rememberList(id: String) { lastListId = id; prefs.edit().putString("last_list", id).apply() }
     var editPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var infoFor by remember { mutableStateOf<Track?>(null) }
     var showFolders by remember { mutableStateOf(false) }
@@ -968,6 +971,19 @@ fun DriftApp(controller: MediaController?) {
             onAddToQueue = { addToQueue(t) },
             onRemoveFromQueue = target.queueIndex?.let { qi -> { controller?.removeMediaItem(qi); Unit } },
             onAddToPlaylist = { pickPlaylistFor = listOf(t) },
+            quickList = lastListId?.let { store.get(it) }?.takeIf { it.rules == null }?.let { q ->
+                q.name to q.entries.any { it.key == t.key }
+            },
+            onQuickList = {
+                val q = lastListId?.let { store.get(it) }
+                if (q != null) {
+                    if (q.entries.any { it.key == t.key }) {
+                        store.remove(q.id, t); toast("Removed from ${q.name}")
+                    } else {
+                        store.add(q.id, listOf(t)); toast("Added to ${q.name}")
+                    }
+                }
+            },
             onFavourite = {
                 val fav = store.toggleFavourite(t)
                 toast(if (fav) "Added to Favourites" else "Removed from Favourites")
@@ -1028,6 +1044,7 @@ fun DriftApp(controller: MediaController?) {
             playlists = store.playlists,
             onPick = { p ->
                 val n = store.add(p.id, picked)
+                if (!p.isFavourites && p.rules == null) rememberList(p.id)
                 toast(if (n == 0) "Already in ${p.name}" else "Added to ${p.name}")
                 pickPlaylistFor = null
             },
@@ -1048,6 +1065,7 @@ fun DriftApp(controller: MediaController?) {
                 val p = store.create(name)
                 if (with.isNotEmpty()) {
                     store.add(p.id, with)
+                    rememberList(p.id)
                     toast("Added to ${p.name}")
                 }
                 newPlaylistWith = null
@@ -1230,6 +1248,13 @@ fun DriftApp(controller: MediaController?) {
             },
             onRemove = { i -> controller.removeMediaItem(i) },
             onMenu = { i, t -> menuFor = MenuTarget(t, null, queueIndex = i) },
+            onPlayNext = { i ->
+                val cur = controller.currentMediaItemIndex
+                if (i != cur) {
+                    controller.moveMediaItem(i, if (i < cur) cur else cur + 1)
+                    toast("Playing next")
+                }
+            },
             onDismiss = { showQueue = false },
         )
     }
