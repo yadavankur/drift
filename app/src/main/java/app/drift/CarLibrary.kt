@@ -19,15 +19,13 @@ class CarLibrary(private val context: Context) {
 
     fun children(parentId: String): List<MediaItem> = when {
         parentId == "root" -> listOf(
+            // Three tabs (8 Dec): For you, your Lists, and Profiles (listeners + everyone else's lists).
             node("tab:foryou", "For you", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
             node("tab:playlists", "Lists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
-            node("tab:recent", "Recent", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-            node("tab:folders", "Folders", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+            node("tab:profiles", "Profiles", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
         )
         parentId == "tab:foryou" -> buildList {
             add(shuffleItem("all", "Shuffle all"))
-            add(node("profiles", "Listening: ${Profiles.label()}", "Tap to switch", playable = false,
-                type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED))
             add(listNode("pl:${Profiles.favId()}", "Favourites"))
             add(listNode("auto:recent", "Recently added"))
             add(listNode("auto:top", "Most played"))
@@ -39,8 +37,13 @@ class CarLibrary(private val context: Context) {
         parentId == "tab:playlists" -> buildList {
             if (!Profiles.isGuest()) add(shuffleItem("mine", "Shuffle all my lists"))
             store.playlists.filter { it.isMine && !it.isFavourites }.forEach { add(listNode("pl:${it.id}", it.name)) }
-            if (store.playlists.any { !it.isMine && !it.isFavourites }) {
-                add(node("others", "Others' lists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS))
+        }
+        // Profiles: a button per listener (switch + shuffle), then everyone else's lists, under headings.
+        parentId == "tab:profiles" -> buildList {
+            (0 until Profiles.COUNT).forEach { add(grouped(profileItem(it), "Listeners")) }
+            store.playlists.filter { !it.isMine && !it.isFavourites }.forEach { p ->
+                val who = p.ownerIndex?.let { Profiles.name(it) } ?: "No owner"
+                add(grouped(listNode("pl:${p.id}", p.name, who), "Others' lists"))
             }
         }
         parentId == "others" ->
@@ -135,10 +138,10 @@ class CarLibrary(private val context: Context) {
             val list = tracksFor(parent).ifEmpty { listOfNotNull(Catalog.byId(context)[tid]) }
             val i = list.indexOfFirst { it.id == tid }
             if (i < 0) return null
-            return Plan(list, i, shuffle = false, name = nameOf(parent))
+            return Plan(list, i, shuffle = null, name = nameOf(parent)) // the song first, then your setting
         }
         val list = tracksFor(id)
-        return if (list.isEmpty()) null else Plan(list, 0, shuffle = false, name = nameOf(id))
+        return if (list.isEmpty()) null else Plan(list, -1, shuffle = null, name = nameOf(id))
     }
 
     fun item(id: String): MediaItem? {
@@ -171,11 +174,20 @@ class CarLibrary(private val context: Context) {
         return subs + direct
     }
 
-    private fun listNode(id: String, title: String): MediaItem {
+    private fun listNode(id: String, title: String, who: String? = null): MediaItem {
         val n = tracksFor(id).size
+        val count = if (n == 1) "1 track" else "$n tracks"
         // Browsable only: opening a list never interrupts what's playing.
-        return node(id, title, if (n == 1) "1 track" else "$n tracks", playable = false,
+        return node(id, title, if (who != null) "$who · $count" else count, playable = false,
             type = MediaMetadata.MEDIA_TYPE_PLAYLIST)
+    }
+
+    /** Puts an item under a heading in the car's list (items with the same heading must be together). */
+    private fun grouped(item: MediaItem, heading: String): MediaItem {
+        val extras = Bundle(item.mediaMetadata.extras ?: Bundle()).apply {
+            putString(androidx.media3.session.MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, heading)
+        }
+        return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
     }
 
     private fun shuffleItem(listId: String, title: String): MediaItem =

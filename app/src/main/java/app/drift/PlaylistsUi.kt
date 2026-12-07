@@ -391,19 +391,15 @@ fun PlaylistDetail(
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // No "Play in order" button: Drift shuffles (only the 🔀 button changes that).
             Button(
-                onClick = { onPlay(0) },
+                onClick = onShuffle,
                 enabled = tracks.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink),
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                Icon(Icons.Rounded.Shuffle, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Play", fontWeight = FontWeight.Bold)
-            }
-            OutlinedButton(onClick = onShuffle, enabled = tracks.isNotEmpty()) {
-                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Coral)
-                Spacer(Modifier.width(6.dp))
-                Text("Shuffle", color = Coral)
+                Text("Shuffle", fontWeight = FontWeight.Bold)
             }
             // Pick up this list where you left it: same song, same spot, then shuffle on (#13).
             if (onContinue != null) {

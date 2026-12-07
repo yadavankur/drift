@@ -368,6 +368,12 @@ fun DriftApp(controller: MediaController?) {
         c.play()
     }
 
+    /** Tapping a song: it plays first, then the rest follow the current shuffle setting (only 🔀 changes that). */
+    fun playTapped(list: List<Track>, index: Int, source: String?) {
+        val c = controller ?: return
+        playFrom(list, index, shuffle = c.shuffleModeEnabled, source = source, keepStart = true)
+    }
+
     /** "Continue" for a list: its remembered song, if it's still in the list and the list isn't already playing. */
     fun continueSpot(name: String, list: List<Track>): Pair<Int, Long>? {
         if (currentId != null && LastQueue.playing.value == name) return null
@@ -746,7 +752,7 @@ fun DriftApp(controller: MediaController?) {
                             isPlaying = isPlaying,
                             onBack = { openPlaylist = null },
                             onEdit = null,
-                            onPlay = { i -> playFrom(list, i, source = openAuto.name) },
+                            onPlay = { i -> playTapped(list, i, openAuto.name) },
                             onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = openAuto.name) },
                             onContinue = continueSpot(openAuto.name, list)?.let { (i, pos) ->
                                 { playFrom(list, i, pos, shuffle = true, source = openAuto.name, keepStart = true) }
@@ -776,7 +782,7 @@ fun DriftApp(controller: MediaController?) {
                             isPlaying = isPlaying,
                             onBack = { openPlaylist = null },
                             onEdit = if (open.isFavourites) null else ({ editPlaylist = open }),
-                            onPlay = { i -> playFrom(list, i, source = open.name) },
+                            onPlay = { i -> playTapped(list, i, open.name) },
                             onShuffle = { if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = open.name) },
                             onContinue = continueSpot(open.name, list)?.let { (i, pos) ->
                                 { playFrom(list, i, pos, shuffle = true, source = open.name, keepStart = true) }
@@ -834,7 +840,7 @@ fun DriftApp(controller: MediaController?) {
                         }) else null,
                         currentId = currentId,
                         isPlaying = isPlaying,
-                        onPlay = { i -> playFrom(visible, i, source = tabSource) },
+                        onPlay = { i -> playTapped(visible, i, tabSource) },
                         onMenu = { t -> menuFor = MenuTarget(t, null) },
                     )
                 }

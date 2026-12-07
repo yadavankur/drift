@@ -136,6 +136,8 @@ class PlaybackService : MediaLibraryService() {
             // Back within the first 5 s goes to the previous track, later it restarts.
             .setMaxSeekToPreviousPositionMs(4_999)
             .build()
+        // Drift shuffles unless you switch it off; a saved queue brings back your own setting.
+        exo.shuffleModeEnabled = true
         val lastPrefs = getSharedPreferences("drift", Context.MODE_PRIVATE)
         fun saveLast() {
             val id = exo.currentMediaItem?.mediaId ?: return
@@ -318,9 +320,15 @@ class PlaybackService : MediaLibraryService() {
                     if (item.localConfiguration == null) {
                         car.plan(item.mediaId)?.let { plan ->
                             LastQueue.setSource(this@PlaybackService, plan.name)
+                            // Only the 🔀 button turns shuffle off; a tap keeps your setting.
                             plan.shuffle?.let { mediaSession.player.shuffleModeEnabled = it }
                             val items = plan.tracks.map { it.toMediaItem() }
-                            val start = if (plan.shuffle == true) player.weightedStart(items) else plan.start
+                            val shuffling = mediaSession.player.shuffleModeEnabled
+                            val start = when {
+                                plan.shuffle == true -> player.weightedStart(items)
+                                plan.start < 0 -> if (shuffling) player.weightedStart(items) else 0
+                                else -> plan.start
+                            }
                             return Futures.immediateFuture(
                                 MediaSession.MediaItemsWithStartPosition(items, start, C.TIME_UNSET)
                             )
