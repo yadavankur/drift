@@ -38,6 +38,9 @@ object Profiles {
         }
     }
 
+    /** Guest listens without teaching the shuffle (see #43); not added yet. */
+    fun isGuest(): Boolean = false
+
     fun name(i: Int = current.intValue): String = names.getOrElse(i) { defaults[0] }
 
     /** The id of profile [i]'s ♥ Favourites list. */

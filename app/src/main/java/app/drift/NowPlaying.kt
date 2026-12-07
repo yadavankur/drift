@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -578,21 +579,46 @@ fun NowPlaying(
                 IconButton(onClick = onPrev, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextHi, modifier = Modifier.size(38.dp))
                 }
-                Box(
-                    Modifier
-                        .size(78.dp)
-                        .shadow(20.dp, CircleShape, ambientColor = Coral, spotColor = Coral)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Coral, Amber)))
-                        .clickable(onClick = onToggle),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Ink,
-                        modifier = Modifier.size(42.dp),
-                    )
+                // #45: plays in the last 30 days (not counting this one), unless it's already hearted.
+                val startedAt = remember(track.id) { System.currentTimeMillis() }
+                val replays = remember(track.key, PlayStats.version.intValue, isFavourite) {
+                    if (isFavourite) 0 else PlayStats.plays30Before(track.key, startedAt)
+                }
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Box(
+                        Modifier
+                            .size(78.dp)
+                            .shadow(20.dp, CircleShape, ambientColor = Coral, spotColor = Coral)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Coral, Amber)))
+                            .clickable(onClick = onToggle),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Ink,
+                            modifier = Modifier.size(42.dp),
+                        )
+                    }
+                    if (replays > 0) {
+                        Box(
+                            Modifier
+                                .offset(x = 6.dp, y = (-4).dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Amber)
+                                .border(2.dp, Ink, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "$replays",
+                                color = Ink,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = TextHi, modifier = Modifier.size(38.dp))

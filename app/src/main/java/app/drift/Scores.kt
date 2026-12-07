@@ -326,7 +326,7 @@ object Scores {
  *  - going back to the song you just skipped refunds that skip;
  *  - pausing, stopping, or the car turning off changes nothing.
  */
-class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
+class ScoreTracker(private val player: LoopAwarePlayer, private val context: android.content.Context? = null) : Player.Listener {
     companion object {
         /** Set by sweet fades when it hands a trimmed ending over to the next song: the song counts as finished. */
         var handoff = false
@@ -337,6 +337,10 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
     private var wasLucky = false
     private var lastSkipped: String? = null
     private var lastFrac = 0.0
+    // Real listening time for this song (#36): dragging to the end isn't a finish.
+    private var heardMs = 0L
+    private var lastTick = 0L
+    private var lastDur = 0L
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val track = object : Runnable {
         override fun run() {
@@ -345,10 +349,23 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
         }
     }
 
-    private fun noteProgress() {
-        val d = player.duration
-        if (d > 0) lastFrac = player.currentPosition.toDouble() / d
+    private fun tick() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastTick > 0) heardMs += (now - lastTick).coerceIn(0, 2_000)
+        lastTick = if (player.isPlaying) now else 0L
     }
+
+    private fun noteProgress() {
+        tick()
+        val d = player.duration
+        if (d > 0) {
+            lastDur = d
+            lastFrac = player.currentPosition.toDouble() / d
+        }
+    }
+
+    /** Heard at least half of it, or two minutes, for real. */
+    private fun heardEnough(): Boolean = lastDur <= 0 || heardMs >= minOf(lastDur / 2, 120_000L)
 
     private fun present() {
         val k = key ?: return
@@ -362,6 +379,10 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (key == null) key = player.currentMediaItem?.driftKey()
         handler.removeCallbacks(track)
+        if (!isPlaying && lastTick > 0) {
+            heardMs += (android.os.SystemClock.elapsedRealtime() - lastTick).coerceIn(0, 2_000)
+            lastTick = 0L
+        }
         noteProgress()
         if (isPlaying) {
             present()
@@ -376,12 +397,20 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
         var skippedNow: String? = null
         val leftAt = if (handoff) 1.0 else if (nav != Nav.NONE) fraction else lastFrac
         handoff = false
+        tick()
+        val heard = heardEnough()
         if (prev != null) {
             when {
+                // Reached the end, but mostly by dragging the seek bar: neither a finish nor a skip.
+                (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
+                    leftAt >= 0.9) && !heard -> {}
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
-                    leftAt >= 0.9 ->
+                    leftAt >= 0.9 -> {
                     Scores.finished(prev, wasLucky, firstTime)
+                    autoHeart(prev)
+                }
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && nav == Nav.NEXT && fraction < 0.2 -> {
                     Scores.skipped(prev)
                     skippedNow = prev
@@ -395,6 +424,25 @@ class ScoreTracker(private val player: LoopAwarePlayer) : Player.Listener {
         firstTime = false
         wasLucky = false
         lastFrac = 0.0
+        heardMs = 0L
+        lastDur = 0L
+        lastTick = if (player.isPlaying) android.os.SystemClock.elapsedRealtime() else 0L
         if (player.isPlaying) present()
     }
+
+    /**
+     * #45: a song that finishes with 10+ plays in the last 30 days is hearted for this listener.
+     * Unhearting isn't remembered: it's hearted again the next time it finishes at 10+.
+     */
+    private fun autoHeart(k: String) {
+        val ctx = context ?: return
+        if (Profiles.isGuest()) return
+        if (PlayStats.plays30(k) < AUTO_HEART_PLAYS) return
+        val store = PlaylistStore.peek() ?: return
+        if (k in store.favouriteKeys()) return
+        val t = Catalog.trackForKey(ctx, k) ?: return
+        store.add(Profiles.favId(), listOf(t))
+    }
 }
+
+const val AUTO_HEART_PLAYS = 10

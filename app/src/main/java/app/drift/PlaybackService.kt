@@ -166,7 +166,7 @@ class PlaybackService : MediaLibraryService() {
             plain = { Scores.rules.plain },
         )
         exo.addListener(PlayTracker(exo))
-        exo.addListener(ScoreTracker(player))
+        exo.addListener(ScoreTracker(player, this))
         SweetFades(this, exo)
 
         val callback = object : MediaLibrarySession.Callback {

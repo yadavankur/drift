@@ -59,6 +59,12 @@ object PlayStats {
 
     fun totalPlays(key: String): Int = total[key] ?: 0
 
+    /** Plays in the last 30 days that started before [ms] (so the play in progress isn't counted). */
+    fun plays30Before(key: String, ms: Long): Int {
+        val cut = System.currentTimeMillis() - MONTH_MS
+        return recent[key]?.count { it in cut until ms } ?: 0
+    }
+
     /** Plays in the last 30 days. */
     fun plays30(key: String): Int {
         val cut = System.currentTimeMillis() - MONTH_MS
