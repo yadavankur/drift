@@ -61,6 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -316,6 +317,12 @@ fun DriftApp(controller: MediaController?) {
     val searchCount = remember(tracks, query) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) 0 else tracks.count { it.search.contains(q) }
+    }
+
+    /** The songs of an open list that match the search box (all of them when it's empty). */
+    fun searched(list: List<Track>): List<Track> {
+        val q = query.trim().lowercase()
+        return if (q.isEmpty()) list else list.filter { it.search.contains(q) }
     }
 
     fun trackForKey(k: String): Track? = byKey[k] ?: k.toLongOrNull()?.let { byLongId[it] }
@@ -586,8 +593,9 @@ fun DriftApp(controller: MediaController?) {
                     toast(if (!plainShuffle) "Shuffle: plain random" else "Shuffle: learns from you")
                 },
             )
+            // Search is everywhere (#34): on Lists it filters the lists by name, inside a list it filters its songs.
+            SearchField(query) { query = it }
             if (tab != Tab.Playlists) {
-                SearchField(query) { query = it }
                 if (query.trim().length >= 3 && searchCount > 0) {
                     Row(
                         Modifier
@@ -618,7 +626,7 @@ fun DriftApp(controller: MediaController?) {
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Pill("Lists", tab == Tab.Playlists) { tab = Tab.Playlists }
+                Pill("Lists", tab == Tab.Playlists, icon = Icons.Rounded.Menu) { tab = Tab.Playlists }
                 Pill("Recent", tab == Tab.Recent) { tab = Tab.Recent }
                 Pill(null, tab == Tab.Fav, icon = Icons.Rounded.Favorite) { tab = Tab.Fav }
                 Pill("Popular", tab == Tab.Popular) { tab = Tab.Popular }
@@ -637,7 +645,7 @@ fun DriftApp(controller: MediaController?) {
                         Text("Looking for music…", color = Mist)
                     }
                     tab == Tab.Playlists && openAuto != null -> {
-                        val list = openAuto.tracks
+                        val list = searched(openAuto.tracks)
                         PlaylistDetail(
                             title = openAuto.name,
                             subtitle = "${list.size} tracks · ${openAuto.hint}",
@@ -666,7 +674,7 @@ fun DriftApp(controller: MediaController?) {
                         )
                     }
                     tab == Tab.Playlists && open != null -> {
-                        val list = store.resolve(open, byLongId, byKey, tracks)
+                        val list = searched(store.resolve(open, byLongId, byKey, tracks))
                         PlaylistDetail(
                             title = open.name,
                             subtitle = open.ruleGroup?.let { "${Smart.format(it)} · ${list.size} tracks" } ?: "${list.size} tracks",
@@ -687,6 +695,9 @@ fun DriftApp(controller: MediaController?) {
                         )
                     }
                     tab == Tab.Playlists -> PlaylistList(
+                        query = query,
+                        songMatches = searchCount,
+                        onSongs = { tab = Tab.Recent },
                         playlists = store.playlists,
                         autos = autos,
                         countOf = { p -> store.resolve(p, byLongId, byKey, tracks).size },
@@ -1386,8 +1397,10 @@ internal fun Pill(label: String?, selected: Boolean, icon: ImageVector? = null, 
             .clickable(onClick = onClick)
             .padding(horizontal = if (label == null) 12.dp else 16.dp, vertical = 7.dp)
     ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
-            Icon(icon, contentDescription = "Favourites", tint = if (selected) Coral else Mist, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = label ?: "Favourites", tint = if (selected) Coral else Mist, modifier = Modifier.size(20.dp))
+            if (label != null) Spacer(Modifier.width(6.dp))
         }
         if (label != null) {
             Text(
@@ -1397,6 +1410,7 @@ internal fun Pill(label: String?, selected: Boolean, icon: ImageVector? = null, 
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             )
         }
+      }
     }
 }
 

@@ -135,11 +135,40 @@ fun PlaylistList(
     onEdit: (Playlist) -> Unit,
     onNew: () -> Unit,
     onNewRules: () -> Unit = {},
+    query: String = "",
+    songMatches: Int = 0,
+    onSongs: () -> Unit = {},
 ) {
-    val fav = playlists.firstOrNull { it.isFavourites }
-    val mine = playlists.filter { !it.isFavourites }
+    // The search box filters the lists by name; songs that match are one tap away (#34).
+    val q = query.trim().lowercase()
+    fun hit(name: String) = q.isEmpty() || name.lowercase().contains(q)
+    val fav = playlists.firstOrNull { it.isFavourites }?.takeIf { hit(it.name) }
+    val mine = playlists.filter { !it.isFavourites && hit(it.name) }
+    val autos = autos.filter { hit(it.name) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-        item(key = "smart") { SectionLabel("Made for you") }
+        if (q.isNotEmpty()) {
+            item(key = "songs") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onSongs)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = Foam, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (songMatches == 0) "No songs match \"${query.trim()}\""
+                        else "Songs matching \"${query.trim()}\" · $songMatches",
+                        color = Foam,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (q.isEmpty() || fav != null || autos.isNotEmpty()) item(key = "smart") { SectionLabel("Made for you") }
         if (fav != null) {
             item(key = fav.id) {
                 ListRow({ PlaylistArt(fav, 52.dp) }, fav.name, count(countOf(fav)), { onOpen(fav.id) }, null)
@@ -149,7 +178,7 @@ fun PlaylistList(
             ListRow({ AutoArt(a.kind, 52.dp) }, a.name, "${count(a.tracks.size)} · ${a.hint}", { onOpen(a.id) }, null)
         }
         item(key = "mine") { SectionLabel("Your playlists") }
-        item(key = "new") {
+        if (q.isEmpty()) item(key = "new") {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -173,7 +202,7 @@ fun PlaylistList(
                 }
             }
         }
-        item(key = "new-rules") {
+        if (q.isEmpty()) item(key = "new-rules") {
             Row(
                 Modifier
                     .fillMaxWidth()
