@@ -1148,7 +1148,17 @@ internal fun Header(
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
     }
-    var showVersion by remember { mutableStateOf(false) }
+    // Tapping the name cycles: track count → version → a tip (a different one each time) (#31).
+    val tipPrefs = LocalContext.current.getSharedPreferences("drift", Context.MODE_PRIVATE)
+    var headerMode by remember { mutableStateOf(0) }
+    var tipIndex by remember { mutableStateOf(tipPrefs.getInt("tip_index", 0)) }
+    val nextHeader = {
+        headerMode = (headerMode + 1) % 3
+        if (headerMode == 2) {
+            tipIndex = (tipIndex + 1) % Tips.all.size
+            tipPrefs.edit().putInt("tip_index", tipIndex).apply()
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1166,7 +1176,7 @@ internal fun Header(
                     .background(Deep)
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onTap = { showVersion = !showVersion },
+                            onTap = { nextHeader() },
                             onDoubleTap = { onIconDoubleTap() },
                             onLongPress = { onIconLongPress() },
                         )
@@ -1190,17 +1200,25 @@ internal fun Header(
                     letterSpacing = (-1.5).sp,
                 ),
                 modifier = Modifier.pointerInput(Unit) {
-                    detectTapGestures(onTap = { showVersion = !showVersion }, onDoubleTap = { onLogoDoubleTap() })
+                    detectTapGestures(onTap = { nextHeader() }, onDoubleTap = { onLogoDoubleTap() })
                 },
             )
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            if (showVersion) "v$version"
-            else "$count tracks" + if (currentProfile != 0) " · ${profileNames.getOrElse(currentProfile) { "" }}" else "",
-            color = Mist,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 9.dp),
+            when (headerMode) {
+                1 -> "v$version"
+                2 -> Tips.all[tipIndex % Tips.all.size]
+                else -> "$count tracks" + if (currentProfile != 0) " · ${profileNames.getOrElse(currentProfile) { "" }}" else ""
+            },
+            color = if (headerMode == 2) Foam else Mist,
+            style = if (headerMode == 2) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            maxLines = 2,
+            lineHeight = if (headerMode == 2) 14.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+            modifier = Modifier
+                .padding(bottom = if (headerMode == 2) 4.dp else 9.dp)
+                .weight(1f, fill = false)
+                .pointerInput(Unit) { detectTapGestures(onTap = { nextHeader() }) },
         )
         Spacer(Modifier.weight(1f))
         Row(

@@ -25,7 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
-        Release("0.26", listOf("Replay count on the play button", "Songs you play 10 times in a month get hearted", "Dragging to the end no longer counts as a finish")),
+        Release("0.26", listOf("Replay count on the play button", "Songs you play 10 times in a month get hearted", "Dragging to the end no longer counts as a finish", "Tap the track count for tips")),
         Release("0.25", listOf("Album (in brackets) or folder (/like this/) under every song", "Album next to the title in Now Playing")),
         Release("0.24", listOf("Pick up where you left off restores the whole queue and its list", "Playlists are now Lists", "Templates folded into the rule editor")),
         Release("0.23", listOf("Back up and restore all your Drift data", "Automatic daily backup in Download/Drift")),
