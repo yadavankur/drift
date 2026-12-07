@@ -71,7 +71,7 @@ object Backup {
             .put("date", System.currentTimeMillis())
             .put("app", runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "")
             .put("playlists", playlists)
-            .put("listeners", org.json.JSONArray(Profiles.names.toList()))
+            .put("listeners", org.json.JSONArray(Profiles.names.toList().take(Profiles.LISTENERS)))
         ZipOutputStream(out).use { z ->
             z.putNextEntry(ZipEntry(MANIFEST)); z.write(manifest.toString(2).toByteArray()); z.closeEntry()
             z.putNextEntry(ZipEntry("prefs.json")); z.write(p.toString(2).toByteArray()); z.closeEntry()

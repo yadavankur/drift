@@ -72,10 +72,11 @@ class PlaybackService : MediaLibraryService() {
                     Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat_all
                     else -> R.drawable.ic_repeat_off
                 }),
-            button(profileCmd, "Listening: ${Profiles.name()} (tap to switch)",
+            button(profileCmd, "Listening: ${Profiles.label()} (tap to switch)",
                 when (Profiles.current.intValue) {
                     1 -> R.drawable.ic_profile_2
                     2 -> R.drawable.ic_profile_3
+                    Profiles.GUEST -> R.drawable.ic_profile_guest
                     else -> R.drawable.ic_profile_1
                 }),
         )
@@ -324,6 +325,19 @@ class PlaybackService : MediaLibraryService() {
         // A new listener: their own shuffle from here on, and the car's lists and buttons catch up.
         profileListener = {
             player.reshuffle()
+            // Swap the cover art so the car shows the new listener's badge (metadata only, no interruption).
+            runCatching {
+                val byId = Catalog.byId(this)
+                val n = exo.mediaItemCount
+                val fresh = (0 until n).map { i ->
+                    val it = exo.getMediaItemAt(i)
+                    val t = it.mediaId.toLongOrNull()?.let { id -> byId[id] }
+                    if (t == null) it else it.buildUpon()
+                        .setMediaMetadata(it.mediaMetadata.buildUpon().setArtworkUri(ArtProvider.uriForPlayer(t)).build())
+                        .build()
+                }
+                if (n > 0) exo.replaceMediaItems(0, n, fresh)
+            }
             refreshLayout()
             session?.let { s ->
                 for (id in listOf("root", "tab:foryou", "tab:playlists", "profiles")) {

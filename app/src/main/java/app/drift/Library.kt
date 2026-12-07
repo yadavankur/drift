@@ -106,7 +106,7 @@ fun Track.toMediaItem(): MediaItem =
         .setUri(uri)
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(title).setArtist(carSubtitle())
-                .setArtworkUri(ArtProvider.uriForTrack(this))
+                .setArtworkUri(ArtProvider.uriForPlayer(this))
                 .setExtras(Bundle().apply { putString("key", key) })
                 .build()
         )

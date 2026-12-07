@@ -44,6 +44,7 @@ object PlayStats {
     }
 
     fun record(key: String) {
+        if (Profiles.isGuest()) return
         if (key.startsWith("uri:")) return // opened from another app, not in the library
         val now = System.currentTimeMillis()
         total[key] = (total[key] ?: 0) + 1
@@ -129,6 +130,7 @@ object PlayStats {
     }
 
     private fun save() {
+        if (Profiles.isGuest()) return // Guest's plays aren't kept
         val f = file ?: return
         val t = JSONObject()
         total.forEach { (k, v) -> t.put(k, v) }

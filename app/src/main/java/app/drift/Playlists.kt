@@ -61,9 +61,9 @@ class PlaylistStore private constructor(context: Context) {
     /** One ♥ list per listener: the current one is called "Favourites", the others carry the listener's name. */
     private fun ensureFavourites() {
         var changed = false
-        for (i in 0 until Profiles.COUNT) {
+        for (i in 0 until Profiles.LISTENERS) {
             val id = Profiles.favId(i)
-            val want = if (i == Profiles.current.intValue) "Favourites" else Profiles.name(i)
+            val want = if (id == Profiles.favId()) "Favourites" else Profiles.name(i)
             val at = playlists.indexOfFirst { it.id == id }
             if (at < 0) {
                 playlists.add(Playlist(id, want, emptyList()))
@@ -177,6 +177,7 @@ class PlaylistStore private constructor(context: Context) {
 
     fun toggleFavourite(track: Track): Boolean {
         if (track.key.startsWith("uri:")) return false // opened file, not in the library
+        if (Profiles.isGuest()) return isFavourite(track) // Guest can't change hearts
         val now = !isFavourite(track)
         if (now) add(Profiles.favId(), listOf(track)) else remove(Profiles.favId(), track)
         return now

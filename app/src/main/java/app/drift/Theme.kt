@@ -30,3 +30,19 @@ private val scheme = darkColorScheme(
 fun DriftTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
+
+/** Each listener's colour (#43): Drift's three main colours, and white for Guest. */
+fun listenerColor(i: Int): Color = when (i) {
+    0 -> Coral
+    1 -> Amber
+    2 -> Foam
+    else -> Color.White
+}
+
+/** ARGB of [listenerColor], for drawing on bitmaps. */
+fun listenerArgb(i: Int): Int = when (i) {
+    0 -> 0xFFFF7A45.toInt()
+    1 -> 0xFFFFC069.toInt()
+    2 -> 0xFF6FE3D0.toInt()
+    else -> 0xFF000000.toInt() // Guest's badge is black with a ghost
+}

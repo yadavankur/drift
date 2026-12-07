@@ -305,6 +305,7 @@ object Scores {
     }
 
     private fun save() {
+        if (Profiles.isGuest()) return // Guest learns nothing
         val f = file ?: return
         fun obj(m: Map<String, Number>) = JSONObject().also { j -> m.forEach { (k, v) -> j.put(k, v) } }
         val o = JSONObject()

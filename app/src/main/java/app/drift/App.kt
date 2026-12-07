@@ -90,6 +90,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -529,11 +530,11 @@ fun DriftApp(controller: MediaController?) {
                 onIconLongPress = {
                     logoIcon = false
                 },
-                profileNames = Profiles.names.toList(),
+                profileNames = (0 until Profiles.COUNT).map { Profiles.label(it) },
                 currentProfile = Profiles.current.intValue,
                 onSwitchProfile = { i ->
                     Profiles.switchTo(context, i)
-                    toast("Listening as ${Profiles.name()}")
+                    toast("Listening as ${Profiles.label()}")
                 },
                 onRenameProfile = { renameProfile = true },
                 onIconDoubleTap = {
@@ -1159,6 +1160,8 @@ internal fun Header(
             tipPrefs.edit().putInt("tip_index", tipIndex).apply()
         }
     }
+    Box {
+    ListenerStrip()
     Row(
         Modifier
             .fillMaxWidth()
@@ -1209,7 +1212,7 @@ internal fun Header(
             when (headerMode) {
                 1 -> "v$version"
                 2 -> Tips.all[tipIndex % Tips.all.size]
-                else -> "$count tracks" + if (currentProfile != 0) " · ${profileNames.getOrElse(currentProfile) { "" }}" else ""
+                else -> "$count tracks"
             },
             color = if (headerMode == 2) Foam else Mist,
             style = if (headerMode == 2) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
@@ -1221,6 +1224,9 @@ internal fun Header(
                 .pointerInput(Unit) { detectTapGestures(onTap = { nextHeader() }) },
         )
         Spacer(Modifier.weight(1f))
+        // Who's listening (#43): tap to switch.
+        ListenerChip(onClick = { menu = true })
+        Spacer(Modifier.width(8.dp))
         Row(
             Modifier
                 .padding(bottom = 4.dp)
@@ -1260,7 +1266,7 @@ internal fun Header(
                             },
                         )
                     }
-                    DropdownMenuItem(
+                    if (currentProfile != Profiles.GUEST) DropdownMenuItem(
                         text = { Text("Rename ${profileNames.getOrElse(currentProfile) { "" }}…", color = Mist) },
                         onClick = {
                             onRenameProfile()
@@ -1320,6 +1326,7 @@ internal fun Header(
                 )
             }
         }
+    }
     }
 }
 
@@ -1507,6 +1514,8 @@ internal fun MiniPlayer(
     onPrevTrack: () -> Unit = {},
 ) {
     var swipe by remember { mutableFloatStateOf(0f) }
+    // A thin line in the listener's colour along the top (#43).
+    val line = listenerColor(Profiles.current.intValue)
     Column(
         Modifier
             .fillMaxWidth()
@@ -1514,6 +1523,7 @@ internal fun MiniPlayer(
             .offset { IntOffset((swipe * 0.5f).roundToInt(), 0) }
             .clip(RoundedCornerShape(18.dp))
             .background(Deep)
+            .drawBehind { drawRect(line, size = androidx.compose.ui.geometry.Size(size.width, 3.dp.toPx())) }
             // Swipe left for next, right for the previous song.
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(

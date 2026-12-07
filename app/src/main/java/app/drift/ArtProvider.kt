@@ -37,6 +37,18 @@ class ArtProvider : ContentProvider() {
             Uri.Builder().scheme("content").authority(AUTHORITY)
                 .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).build()
 
+        /**
+         * The art the car, lock screen and notification see: when someone other than the first
+         * listener is listening, it carries their badge in the top-right corner (#43).
+         */
+        fun uriForPlayer(t: Track): Uri {
+            val p = Profiles.current.intValue
+            val b = Uri.Builder().scheme("content").authority(AUTHORITY)
+                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title)
+            if (p != 0) b.appendQueryParameter("p", p.toString()).appendQueryParameter("i", Profiles.label(p))
+            return b.build()
+        }
+
         fun uriForList(listId: String, title: String): Uri =
             Uri.Builder().scheme("content").authority(AUTHORITY)
                 .appendPath("l").appendPath(listId).appendPath(title).build()
@@ -51,7 +63,11 @@ class ArtProvider : ContentProvider() {
         val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
         val seg = uri.pathSegments
         val file = when (seg.firstOrNull()) {
-            "t" -> trackArt(ctx, dir, seg.getOrNull(1)?.toLongOrNull(), seg.getOrNull(2) ?: "♪")
+            "t" -> {
+                val base = trackArt(ctx, dir, seg.getOrNull(1)?.toLongOrNull(), seg.getOrNull(2) ?: "♪")
+                val p = uri.getQueryParameter("p")?.toIntOrNull()
+                if (p == null || p == 0) base else badged(dir, base, p, uri.getQueryParameter("i") ?: "")
+            }
             "l" -> listArt(ctx, dir, seg.getOrNull(1) ?: "", seg.getOrNull(2) ?: "♪")
             else -> tile(dir, seg.getOrNull(1) ?: "♪")
         }
@@ -93,6 +109,35 @@ class ArtProvider : ContentProvider() {
         } finally {
             try { r.release() } catch (e: Exception) { }
         }
+    }
+
+    /** A quarter-circle in the listener's colour in the top-right corner, with their initial (or a ghost). */
+    private fun badged(dir: File, base: File, p: Int, name: String): File {
+        val out = File(dir, "b_${p}_${Integer.toHexString(name.hashCode())}_${base.name}")
+        if (out.exists() && out.lastModified() >= base.lastModified()) return out
+        val src = BitmapFactory.decodeFile(base.path) ?: return base
+        val size = maxOf(src.width, src.height)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawBitmap(src, ((size - src.width) / 2f), ((size - src.height) / 2f), null)
+        val r = size * 0.34f
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = listenerArgb(p) }
+        c.drawCircle(size.toFloat(), 0f, r, fill)
+        val guest = p == Profiles.GUEST
+        val text = if (guest) "👻" else name.trim().let { n ->
+            if (n.isEmpty()) "?" else String(Character.toChars(n.codePointAt(0))).uppercase()
+        }
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (guest) android.graphics.Color.WHITE else 0xFF0B0D12.toInt()
+            textSize = r * 0.62f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val cx = size - r * 0.40f
+        val cy = r * 0.40f - (tp.descent() + tp.ascent()) / 2
+        c.drawText(text, cx, cy, tp)
+        save(bmp, out)
+        return out
     }
 
     // ---------- lists & folders ----------

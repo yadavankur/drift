@@ -26,7 +26,7 @@ class CarLibrary(private val context: Context) {
         )
         parentId == "tab:foryou" -> buildList {
             add(shuffleItem("all", "Shuffle all"))
-            add(node("profiles", "Listening: ${Profiles.name()}", "Tap to switch", playable = false,
+            add(node("profiles", "Listening: ${Profiles.label()}", "Tap to switch", playable = false,
                 type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED))
             add(listNode("pl:${Profiles.favId()}", "Favourites"))
             add(listNode("auto:recent", "Recently added"))
@@ -131,7 +131,7 @@ class CarLibrary(private val context: Context) {
 
     fun item(id: String): MediaItem? {
         if (id == "root") return root()
-        if (id == "profiles") return node("profiles", "Listening: ${Profiles.name()}", "Tap to switch", playable = false,
+        if (id == "profiles") return node("profiles", "Listening: ${Profiles.label()}", "Tap to switch", playable = false,
             type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
         if (id.startsWith("profile:")) return id.removePrefix("profile:").toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT }?.let { profileItem(it) }
         val sep = id.lastIndexOf("::")
@@ -183,7 +183,7 @@ class CarLibrary(private val context: Context) {
             .setMediaId("profile:$i")
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(Profiles.name(i))
+                    .setTitle(Profiles.label(i))
                     .setArtist(if (i == Profiles.current.intValue) "Listening now · tap to shuffle" else "Switch and shuffle")
                     .setIsBrowsable(false)
                     .setIsPlayable(true)

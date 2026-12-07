@@ -14,11 +14,15 @@ import org.json.JSONArray
  * Profile 0 keeps the original files (scores.json, plays.json, "favourites"), so nothing moves.
  */
 object Profiles {
-    const val COUNT = 3
-    private val defaults = listOf("Me", "Kid", "Spouse")
+    /** Everyone you can switch to: three listeners and Guest. */
+    const val COUNT = 4
+    /** The listeners with their own memory (Guest borrows the first listener's, read-only). */
+    const val LISTENERS = 3
+    const val GUEST = 3
+    private val defaults = listOf("Me", "Kid", "Spouse", "Guest")
     private const val PREFS = "drift"
 
-    /** Who's listening now (0, 1 or 2). Observable by the UI. */
+    /** Who's listening now (0, 1, 2, or 3 = Guest). Observable by the UI. */
     val current = mutableIntStateOf(0)
     val names = mutableStateListOf<String>().apply { addAll(defaults) }
 
@@ -33,25 +37,31 @@ object Profiles {
         p.getString("profile_names", null)?.let { raw ->
             runCatching {
                 val a = JSONArray(raw)
-                for (i in 0 until minOf(COUNT, a.length())) names[i] = a.getString(i)
+                for (i in 0 until minOf(LISTENERS, a.length())) names[i] = a.getString(i)
             }
         }
     }
 
-    /** Guest listens without teaching the shuffle (see #43); not added yet. */
-    fun isGuest(): Boolean = false
+    /**
+     * Guest (#43) listens and can open every list, but learns nothing: it plays with the first
+     * listener's shuffle and Favourites, and nothing it does is saved.
+     */
+    fun isGuest(): Boolean = current.intValue == GUEST
 
-    fun name(i: Int = current.intValue): String = names.getOrElse(i) { defaults[0] }
+    fun name(i: Int = current.intValue): String = if (i == GUEST) "Guest" else names.getOrElse(i) { defaults[0] }
 
-    /** The id of profile [i]'s ♥ Favourites list. */
-    fun favId(i: Int = current.intValue): String = if (i == 0) PlaylistStore.FAV else "${PlaylistStore.FAV}:$i"
+    /** The name as shown, with Guest's ghost. */
+    fun label(i: Int = current.intValue): String = if (i == GUEST) "👻 Guest" else name(i)
+
+    /** The ♥ Favourites list a listener uses (Guest sees the first listener's). */
+    fun favId(i: Int = current.intValue): String = if (i == 0 || i == GUEST) PlaylistStore.FAV else "${PlaylistStore.FAV}:$i"
 
     fun isFavId(id: String): Boolean = id == PlaylistStore.FAV || id.startsWith("${PlaylistStore.FAV}:")
 
     fun indexOfFav(id: String): Int = if (id == PlaylistStore.FAV) 0 else id.substringAfter(':').toIntOrNull() ?: -1
 
     /** File-name suffix for per-profile files ("" for profile 0, so existing data stays put). */
-    fun suffix(i: Int = current.intValue): String = if (i == 0) "" else "_p$i"
+    fun suffix(i: Int = current.intValue): String = if (i == 0 || i == GUEST) "" else "_p$i"
 
     fun addListener(l: () -> Unit) { listeners.add(l) }
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
@@ -72,10 +82,10 @@ object Profiles {
 
     fun rename(context: Context, i: Int, name: String) {
         val n = name.trim().take(24)
-        if (n.isEmpty() || i !in 0 until COUNT) return
+        if (n.isEmpty() || i !in 0 until LISTENERS) return
         names[i] = n
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("profile_names", JSONArray(names.toList()).toString()).apply()
+            .putString("profile_names", JSONArray(names.toList().take(LISTENERS)).toString()).apply()
         PlaylistStore.get(context).profileChanged()
         listeners.toList().forEach { it() }
     }
@@ -83,7 +93,7 @@ object Profiles {
     /** Runs [block] once for every profile other than the current one (used when a file is renamed). */
     fun forEachOther(context: Context, block: () -> Unit) {
         val home = current.intValue
-        for (i in 0 until COUNT) {
+        for (i in 0 until LISTENERS) {
             if (i == home) continue
             current.intValue = i
             Scores.reload(context)
