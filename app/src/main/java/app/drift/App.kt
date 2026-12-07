@@ -87,6 +87,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -221,6 +223,7 @@ fun DriftApp(controller: MediaController?) {
     var showFolders by remember { mutableStateOf(false) }
     var renameFor by remember { mutableStateOf<Track?>(null) }
     var tagsFor by remember { mutableStateOf<List<Track>?>(null) }
+    var listSearch by remember { mutableStateOf(false) }
     var trimFor by remember { mutableStateOf<Track?>(null) }
     var pendingEdit by remember { mutableStateOf<Pair<List<Track>, Pair<String, suspend (Track) -> Long>>?>(null) }
     var pendingRename by remember { mutableStateOf<Pair<Track, String>?>(null) }
@@ -676,8 +679,8 @@ fun DriftApp(controller: MediaController?) {
                     toast(if (!plainShuffle) "Shuffle: plain random" else "Shuffle: learns from you")
                 },
             )
-            // Search is everywhere (#34): on Lists it filters the lists by name, inside a list it filters its songs.
-            SearchField(query) { query = it }
+            // Search is everywhere (#34). On the Lists screen itself it's a floating 🔍 instead (#52).
+            if (tab != Tab.Playlists || openPlaylist != null) SearchField(query) { query = it }
             if (tab != Tab.Playlists) {
                 if (query.trim().length >= 3 && searchCount > 0) {
                     Row(
@@ -788,6 +791,14 @@ fun DriftApp(controller: MediaController?) {
                         onEdit = { p -> editPlaylist = p },
                         onNew = { newPlaylistWith = emptyList() },
                         onNewRules = { ruleEdit = RuleEdit(null, "", Smart.Group(true, listOf(Smart.Rule()))) },
+                        onShuffleMine = {
+                            // Your ♥ list and every list you own, rule lists too, as one shuffle.
+                            val all = store.playlists.filter { it.isMine }
+                                .flatMap { store.resolve(it, byLongId, byKey, tracks) }
+                                .distinctBy { it.key }
+                            if (all.isEmpty()) toast("Your playlists are empty")
+                            else playFrom(all, all.indices.random(), shuffle = true, source = "All my playlists")
+                        },
                     )
                     tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No music in this folder", color = Mist)
@@ -857,6 +868,35 @@ fun DriftApp(controller: MediaController?) {
                     ?: store.get(id)?.let { store.resolve(it, byLongId, byKey, tracks) }
             }
         } else null
+        // On the Lists screen: a floating 🔍 that slides the search bar in at the bottom (#52).
+        if (tab == Tab.Playlists && openList == null) {
+            val fabBottom = if (current != null || showResume) 100.dp else 24.dp
+            if (listSearch || query.isNotBlank()) {
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(bottom = fabBottom - 8.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f).focusRequester(focus)) { SearchField(query) { query = it } }
+                    IconButton(onClick = { query = ""; listSearch = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close search", tint = Mist)
+                    }
+                }
+            } else {
+                SearchFab(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 20.dp, bottom = fabBottom)
+                ) { listSearch = true }
+            }
+        }
         if (tab != Tab.Playlists || openList != null) {
             ShuffleFab(
                 Modifier
@@ -1101,6 +1141,10 @@ fun DriftApp(controller: MediaController?) {
             onClearWake = {
                 Timers.clearWake(context)
                 toast("Wake-up removed")
+            },
+            onSetOwner = { o ->
+                store.setOwner(p.id, o)
+                toast(if (o == null) "${p.name} belongs to no one" else "${p.name} is ${Profiles.name(o)}'s now")
             },
             onEditTags = {
                 val songs = store.resolve(p, byLongId, byKey, tracks).filter { FileEdit.canTag(it) }
@@ -1718,6 +1762,21 @@ internal fun MiniPlayer(
                     .background(Brush.horizontalGradient(listOf(Coral, Amber)))
             )
         }
+    }
+}
+
+@Composable
+internal fun SearchFab(modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .size(64.dp)
+            .shadow(18.dp, CircleShape, ambientColor = Foam, spotColor = Foam)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Foam, Amber)))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Ink, modifier = Modifier.size(30.dp))
     }
 }
 

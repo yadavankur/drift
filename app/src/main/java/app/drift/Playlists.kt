@@ -18,7 +18,13 @@ data class Playlist(
     val query: String? = null,
     val wholeWord: Boolean = false,
     val rules: Smart.Group? = null,
+    /** The listener who made it (#52); null for lists from before owners, or made as Guest. */
+    val owner: Int? = null,
 ) {
+    /** Who it belongs to: a ♥ list belongs to its listener. */
+    val ownerIndex: Int? get() = if (Profiles.isFavId(id)) Profiles.indexOfFav(id).takeIf { it >= 0 } else owner
+    /** Belongs to the listener on now. */
+    val isMine: Boolean get() = ownerIndex == Profiles.current.intValue
     /** The rules behind a saved search (old one-phrase searches count as one rule). */
     val ruleGroup: Smart.Group? get() = rules ?: query?.let { Smart.fromQuery(it, wholeWord) }
     /** The current listener's ♥ list. (Other listeners' ♥ lists act as ordinary playlists.) */
@@ -90,15 +96,23 @@ class PlaylistStore private constructor(context: Context) {
 
     fun get(id: String): Playlist? = playlists.firstOrNull { it.id == id }
 
+    /** New lists belong to whoever is listening (Guest's belong to nobody). */
+    private fun newOwner(): Int? = Profiles.current.intValue.takeIf { !Profiles.isGuest() }
+
+    fun setOwner(id: String, owner: Int?) {
+        if (Profiles.isFavId(id)) return
+        update(id) { it.copy(owner = owner) }
+    }
+
     fun create(name: String): Playlist {
-        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { "New playlist" }, emptyList())
+        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { "New playlist" }, emptyList(), owner = newOwner())
         playlists.add(p)
         save()
         return p
     }
 
     fun createRules(name: String, rules: Smart.Group): Playlist {
-        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { Smart.format(rules).take(40) }, emptyList(), rules = rules)
+        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { Smart.format(rules).take(40) }, emptyList(), rules = rules, owner = newOwner())
         playlists.add(p)
         save()
         onChange?.invoke()
@@ -109,7 +123,7 @@ class PlaylistStore private constructor(context: Context) {
         update(id) { it.copy(rules = rules, query = null, name = name?.trim()?.ifEmpty { null } ?: it.name) }
 
     fun createSearch(name: String, query: String, wholeWord: Boolean = false): Playlist {
-        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { query }, emptyList(), query.trim(), wholeWord)
+        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { query }, emptyList(), query.trim(), wholeWord, owner = newOwner())
         playlists.add(p)
         save()
         return p
@@ -212,7 +226,8 @@ class PlaylistStore private constructor(context: Context) {
                 val rules = o.optJSONObject("rules")?.let { Smart.groupFromJson(it) }
                     // Old one-phrase saved searches become one-rule playlists.
                     ?: q?.let { Smart.fromQuery(it, o.optBoolean("wholeWord")) }
-                playlists.add(Playlist(o.getString("id"), o.getString("name"), entries, rules = rules))
+                val owner = if (o.has("owner")) o.getInt("owner") else null
+                playlists.add(Playlist(o.getString("id"), o.getString("name"), entries, rules = rules, owner = owner))
             }
         } catch (e: Exception) {
             // Keep the broken file aside rather than losing it.
@@ -227,6 +242,7 @@ class PlaylistStore private constructor(context: Context) {
             p.entries.forEach { es.put(JSONObject().put("id", it.trackId).put("key", it.key)) }
             val o = JSONObject().put("id", p.id).put("name", p.name).put("entries", es)
             p.ruleGroup?.let { o.put("rules", Smart.toJson(it)) }
+            p.owner?.let { o.put("owner", it) }
             arr.put(o)
         }
         val tmp = File(file.parentFile, "playlists.json.tmp")

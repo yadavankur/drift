@@ -283,9 +283,28 @@ fun PlaylistOptions(
     onWake: ((Int, Int, Timers.Days) -> Unit)? = null,
     onClearWake: () -> Unit = {},
     onEditTags: (() -> Unit)? = null,
+    onSetOwner: ((Int?) -> Unit)? = null,
 ) {
     var mode by remember { mutableStateOf("menu") }
     when (mode) {
+        "owner" -> AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = Deep,
+            title = { Text("Whose list is \u201C${playlist.name}\u201D?", color = TextHi) },
+            text = {
+                Column {
+                    (0 until Profiles.LISTENERS).forEach { i ->
+                        TextButton(onClick = { onSetOwner?.invoke(i); onDismiss() }) {
+                            Text(Profiles.name(i), color = if (playlist.owner == i) Coral else TextHi)
+                        }
+                    }
+                    TextButton(onClick = { onSetOwner?.invoke(null); onDismiss() }) {
+                        Text("No one", color = if (playlist.owner == null) Coral else Mist)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
+        )
         "sleep" -> SleepDialog(playlist.name, onSleep = { onSleep?.invoke(it); onDismiss() }, onDismiss = onDismiss)
         "wake" -> WakeDialog(
             playlist.name,
@@ -319,6 +338,9 @@ fun PlaylistOptions(
                             if (playlist.isAnyFavourites) "\n${playlist.name}'s ♥ Favourites. Renaming it renames ${playlist.name}." else "",
                         color = Mist,
                     )
+                    if (onSetOwner != null && !playlist.isAnyFavourites) TextButton(onClick = { mode = "owner" }) {
+                        Text("👤  Owner: ${playlist.owner?.let { Profiles.name(it) } ?: "no one"}", color = Foam)
+                    }
                     if (onEditRules != null) TextButton(onClick = { onDismiss(); onEditRules() }) { Text("Edit rules", color = Foam) }
                     if (onEditTags != null) TextButton(onClick = { onDismiss(); onEditTags() }) { Text("✎  Edit tags of all songs", color = Foam) }
                     if (onSleep != null) TextButton(onClick = { mode = "sleep" }) { Text("🌙  Sleep timer", color = Foam) }

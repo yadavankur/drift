@@ -1,5 +1,13 @@
 package app.drift
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +134,25 @@ private fun SectionLabel(text: String) {
     )
 }
 
+/** One built-in list as a tile in the grid (#52). */
+@Composable
+private fun ListTile(art: @Composable () -> Unit, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Deep)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        art()
+        Spacer(Modifier.height(10.dp))
+        Text(title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private data class TileItem(val id: String, val title: String, val subtitle: String, val art: @Composable () -> Unit)
+
 @Composable
 fun PlaylistList(
     playlists: List<Playlist>,
@@ -138,14 +165,30 @@ fun PlaylistList(
     query: String = "",
     songMatches: Int = 0,
     onSongs: () -> Unit = {},
+    onShuffleMine: () -> Unit = {},
 ) {
     // The search box filters the lists by name; songs that match are one tap away (#34).
     val q = query.trim().lowercase()
     fun hit(name: String) = q.isEmpty() || name.lowercase().contains(q)
-    val fav = playlists.firstOrNull { it.isFavourites }?.takeIf { hit(it.name) }
-    val mine = playlists.filter { !it.isFavourites && hit(it.name) }
-    val autos = autos.filter { hit(it.name) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    val fav = playlists.firstOrNull { it.isFavourites }
+    // The built-in lists: four in a 2×2 grid, the rest hidden until the chevron flattens the grid (#52).
+    val shown = setOf(AutoKind.Recent, AutoKind.Top, AutoKind.History)
+    fun tileOf(a: AutoList) = TileItem(a.id, a.name, "${count(a.tracks.size)} · ${a.hint}") { AutoArt(a.kind, 40.dp) }
+    val primary = buildList {
+        fav?.let { f -> add(TileItem(f.id, f.name, count(countOf(f))) { PlaylistArt(f, 40.dp) }) }
+        autos.filter { it.kind in shown }.forEach { add(tileOf(it)) }
+    }.filter { hit(it.title) }
+    val hidden = autos.filter { it.kind !in shown }.map { tileOf(it) }.filter { hit(it.title) }
+    var flat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val mine = playlists.filter { it.isMine && !it.isFavourites && hit(it.name) }
+    val others = playlists.filter { !it.isMine && !it.isFavourites && hit(it.name) }
+    val ownerLabel = { p: Playlist ->
+        when (val o = p.ownerIndex) {
+            null -> "No owner"
+            else -> Profiles.name(o)
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
         if (q.isNotEmpty()) {
             item(key = "songs") {
                 Row(
@@ -168,67 +211,129 @@ fun PlaylistList(
                 }
             }
         }
-        if (q.isEmpty() || fav != null || autos.isNotEmpty()) item(key = "smart") { SectionLabel("Made for you") }
-        if (fav != null) {
-            item(key = fav.id) {
-                ListRow({ PlaylistArt(fav, 52.dp) }, fav.name, count(countOf(fav)), { onOpen(fav.id) }, null)
+        if (primary.isNotEmpty() || hidden.isNotEmpty()) {
+            item(key = "smart") { SectionLabel("Made for you") }
+            if (!flat && q.isEmpty()) {
+                // 2×2 grid.
+                primary.chunked(2).forEachIndexed { r, pair ->
+                    item(key = "grid$r") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
+                            pair.forEachIndexed { k, t ->
+                                if (k == 1) Spacer(Modifier.width(10.dp))
+                                ListTile(t.art, t.title, t.subtitle, { onOpen(t.id) }, Modifier.weight(1f))
+                            }
+                            if (pair.size == 1) { Spacer(Modifier.width(10.dp)); Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            } else {
+                // Flattened: one row you can scroll sideways, with the hidden lists showing too.
+                item(key = "row") {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(vertical = 5.dp),
+                    ) {
+                        items(primary + hidden, key = { it.id }) { t ->
+                            ListTile(t.art, t.title, t.subtitle, { onOpen(t.id) }, Modifier.width(150.dp))
+                        }
+                    }
+                }
+            }
+            if (q.isEmpty() && autos.any { it.kind !in shown }) {
+                item(key = "chevron") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { flat = !flat }
+                                .padding(horizontal = 18.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                if (flat) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = if (flat) "Back to the grid" else "Show more lists",
+                                tint = Mist,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            // How many more lists are tucked away.
+                            if (!flat) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 10.dp, y = (-2).dp)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(Coral),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "${autos.count { it.kind !in shown }}",
+                                        color = Ink,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        items(autos, key = { it.id }) { a ->
-            ListRow({ AutoArt(a.kind, 52.dp) }, a.name, "${count(a.tracks.size)} · ${a.hint}", { onOpen(a.id) }, null)
+        item(key = "mine") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(end = 12.dp)) {
+                Box(Modifier.weight(1f)) { SectionLabel("Your playlists") }
+                if (!Profiles.isGuest()) {
+                    TextButton(onClick = onShuffleMine, modifier = Modifier.padding(top = 12.dp)) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle all", color = Coral, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
-        item(key = "mine") { SectionLabel("Your playlists") }
         if (q.isEmpty()) item(key = "new") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onNew)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Deep),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Coral, modifier = Modifier.size(28.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text("New curated playlist", color = Coral, fontWeight = FontWeight.SemiBold)
-                    Text("You pick the songs", color = Mist, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            NewRow("New curated playlist", "You pick the songs", Coral, onNew)
         }
         if (q.isEmpty()) item(key = "new-rules") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onNewRules)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Deep),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Foam, modifier = Modifier.size(28.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text("New rule playlist", color = Foam, fontWeight = FontWeight.SemiBold)
-                    Text("Builds itself from rules, by hand, from a template or with AI", color = Mist, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            NewRow("New rule playlist", "Builds itself from rules, by hand, from a template or with AI", Foam, onNewRules)
         }
         items(mine, key = { it.id }) { p ->
             val sub = p.ruleGroup?.let { "${Smart.format(it)} · ${count(countOf(p))}" } ?: count(countOf(p))
             ListRow({ PlaylistArt(p, 52.dp) }, p.name, sub, { onOpen(p.id) }, { onEdit(p) })
+        }
+        if (others.isNotEmpty()) {
+            item(key = "others") { SectionLabel("Others' playlists") }
+            items(others, key = { it.id }) { p ->
+                val c = count(countOf(p))
+                val sub = if (p.isAnyFavourites) "${Profiles.name(p.ownerIndex ?: 0)}'s favourites · $c" else "${ownerLabel(p)} · $c"
+                ListRow({ PlaylistArt(p, 52.dp) }, p.name, sub, { onOpen(p.id) }, { onEdit(p) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewRow(title: String, subtitle: String, color: Color, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Deep),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(title, color = color, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
