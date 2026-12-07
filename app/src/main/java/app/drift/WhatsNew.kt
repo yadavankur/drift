@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.29", listOf("🌙 Sleep timer and ⏰ wake-up, from a playlist's ⋮", "Sleep and wake-up plays don't teach your shuffle", "Smoother listener tab")),
         Release("0.28", listOf("Now Playing shows who's listening and which list is drifting", "Continue a list where you left it", "Search in ☰ Lists and inside any list")),
         Release("0.27", listOf("See who's listening: colours, a name tab and a badge on the car's cover art", "👻 Guest: listens without changing anyone's shuffle")),
         Release("0.26", listOf("Replay count on the play button", "Songs you play 10 times in a month get hearted", "Dragging to the end no longer counts as a finish", "Tap the track count for tips")),

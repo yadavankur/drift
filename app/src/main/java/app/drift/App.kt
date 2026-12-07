@@ -947,6 +947,25 @@ fun DriftApp(controller: MediaController?) {
                 if (openPlaylist == p.id) openPlaylist = null
             },
             onDismiss = { editPlaylist = null },
+            onSleep = { minutes ->
+                val args = android.os.Bundle().apply {
+                    putString("list", "pl:${p.id}"); putString("name", p.name); putInt("minutes", minutes)
+                }
+                controller?.sendCustomCommand(androidx.media3.session.SessionCommand(Timers.SLEEP_CMD, android.os.Bundle.EMPTY), args)
+                toast(when (minutes) {
+                    Timers.CANCEL -> "Sleep timer off"
+                    Timers.AFTER_SONG -> "Drifting in ${p.name}, stopping after this song"
+                    else -> "Drifting in ${p.name} for $minutes min"
+                })
+            },
+            onWake = { h, m, days ->
+                Timers.setWake(context, Timers.Wake("pl:${p.id}", p.name, h, m, days))
+                toast("Wake-up set: ${Timers.clock(h, m)}, ${days.label.lowercase()}")
+            },
+            onClearWake = {
+                Timers.clearWake(context)
+                toast("Wake-up removed")
+            },
         )
     }
 

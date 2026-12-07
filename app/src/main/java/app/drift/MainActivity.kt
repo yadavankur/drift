@@ -27,6 +27,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         Backup.checkFresh(this) // before anything creates Drift's files
         LastQueue.init(this)
+        Timers.schedule(this) // shows and re-arms any wake-up
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
             DriftTheme {

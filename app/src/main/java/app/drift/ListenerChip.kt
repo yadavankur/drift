@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -101,13 +102,28 @@ fun ListenerChip(onClick: () -> Unit) {
         Row(
             Modifier
                 .onGloballyPositioned { top = it.positionInRoot().y.toInt() }
-                // Reach up to the strip so the chip hangs from it like a tab.
+                // Reach up to the strip so the chip hangs from it like a tab, its sides flaring
+                // out in smooth curves where they meet the strip (Ankur's sketch, 7 Dec).
                 .drawBehind {
                     val gap = (top - stripBottom).coerceAtLeast(0).toFloat()
-                    drawRect(color, topLeft = Offset(0f, -gap), size = Size(size.width, gap + size.height / 2))
+                    val w = size.width
+                    val h = size.height
+                    val r = maxOf(gap, 16.dp.toPx())
+                    val br = 14.dp.toPx()
+                    val path = Path().apply {
+                        moveTo(-r, -gap)
+                        quadraticBezierTo(0f, -gap, 0f, -gap + r)
+                        lineTo(0f, h - br)
+                        quadraticBezierTo(0f, h, br, h)
+                        lineTo(w - br, h)
+                        quadraticBezierTo(w, h, w, h - br)
+                        lineTo(w, -gap + r)
+                        quadraticBezierTo(w, -gap, w + r, -gap)
+                        close()
+                    }
+                    drawPath(path, color)
                 }
                 .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
-                .background(color)
                 .clickable(onClick = onClick)
                 .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

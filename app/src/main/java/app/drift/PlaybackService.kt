@@ -1,6 +1,7 @@
 package app.drift
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -41,6 +42,10 @@ class PlaybackService : MediaLibraryService() {
     private val repeatCmd = SessionCommand("drift.REPEAT", Bundle.EMPTY)
     private val profileCmd = SessionCommand("drift.PROFILE", Bundle.EMPTY)
     private val resumeCmd = SessionCommand("drift.RESUME", Bundle.EMPTY)
+    private val sleepCmd = SessionCommand(Timers.SLEEP_CMD, Bundle.EMPTY)
+    private var exoRef: ExoPlayer? = null
+    private val timerHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var sleepAfterSong = false
 
     private fun currentTrack(): Track? {
         val id = session?.player?.currentMediaItem?.mediaId?.toLongOrNull() ?: return null
@@ -137,6 +142,16 @@ class PlaybackService : MediaLibraryService() {
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) = saveLast()
         })
+        exoRef = exo
+        exo.addListener(object : Player.Listener {
+            // Sleep timer set to "after this song": stop when the next one starts.
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (sleepAfterSong && reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                    session?.player?.pause()
+                    endSleep()
+                }
+            }
+        })
         exo.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 saveLast()
@@ -176,7 +191,7 @@ class PlaybackService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd).add(resumeCmd)
+                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd).add(resumeCmd).add(sleepCmd)
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands)
@@ -202,6 +217,7 @@ class PlaybackService : MediaLibraryService() {
                     shuffleCmd.customAction -> p.shuffleModeEnabled = !p.shuffleModeEnabled
                     profileCmd.customAction -> Profiles.next(this@PlaybackService)
                     resumeCmd.customAction -> (localPlayer as? LoopAwarePlayer)?.let { resumeSaved(it) }
+                    sleepCmd.customAction -> startSleep(args.getString("list"), args.getString("name"), args.getInt("minutes", Timers.CANCEL))
                     repeatCmd.customAction -> p.repeatMode = when (p.repeatMode) {
                         Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                         Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
@@ -378,6 +394,79 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+    // ---------- Sleep timer (#14) and wake-up (#30) ----------
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val r = super.onStartCommand(intent, flags, startId)
+        if (intent?.action == Timers.ACTION_WAKE) {
+            val w = Timers.load(this)
+            Timers.fired(this)
+            if (w != null) playQuiet(w.listId, w.listName, fadeIn = true)
+        }
+        return r
+    }
+
+    /** Shuffles a list without teaching the shuffle (sleep and wake-up queues). */
+    private fun playQuiet(listId: String, name: String?, fadeIn: Boolean) {
+        val p = localPlayer as? LoopAwarePlayer ?: return
+        val exo = exoRef ?: return
+        val plan = car.plan("shuffle:$listId") ?: car.plan("shuffle:all") ?: return
+        LastQueue.setSource(this, name ?: plan.name)
+        p.shuffleModeEnabled = true
+        val items = plan.tracks.map { it.toMediaItem() }
+        p.setMediaItems(items, p.weightedStart(items), 0L)
+        Timers.quiet = true
+        p.prepare()
+        if (fadeIn) {
+            // Wake gently: from almost silent to full over 45 seconds.
+            exo.volume = 0.03f
+            val steps = 90
+            for (i in 1..steps) timerHandler.postDelayed({ exo.volume = maxOf(exo.volume, i / steps.toFloat()) }, i * 500L)
+        }
+        p.play()
+    }
+
+    private val sleepFade = Runnable {
+        val exo = exoRef ?: return@Runnable
+        val steps = 20
+        for (i in 1..steps) {
+            timerHandler.postDelayed({
+                exo.volume = 1f - i / steps.toFloat()
+                if (i == steps) {
+                    session?.player?.pause()
+                    exo.volume = 1f
+                    endSleep()
+                }
+            }, i * 500L)
+        }
+    }
+
+    private fun startSleep(listId: String?, name: String?, minutes: Int) {
+        cancelSleep()
+        if (minutes == Timers.CANCEL || listId == null) return
+        playQuiet(listId, name, fadeIn = false)
+        if (minutes == Timers.AFTER_SONG) {
+            sleepAfterSong = true
+            Timers.sleepEnds.value = Timers.AFTER_SONG.toLong()
+        } else {
+            val ms = minutes * 60_000L
+            Timers.sleepEnds.value = System.currentTimeMillis() + ms
+            timerHandler.postDelayed(sleepFade, (ms - 10_000L).coerceAtLeast(0L)) // fade over the last 10 s
+        }
+    }
+
+    private fun cancelSleep() {
+        timerHandler.removeCallbacksAndMessages(null)
+        exoRef?.volume = 1f
+        endSleep()
+    }
+
+    private fun endSleep() {
+        sleepAfterSong = false
+        Timers.sleepEnds.value = null
+        Timers.quiet = false
+    }
+
     private class Restore(val saved: LastQueue.Saved, val items: List<MediaItem>, val index: Int, val pos: Long)
 
     /** The saved queue as playable items (songs since deleted are left out). */
@@ -436,6 +525,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        timerHandler.removeCallbacksAndMessages(null)
+        Timers.sleepEnds.value = null
         castPlayer?.setSessionAvailabilityListener(null)
         castPlayer?.release()
         CastServer.stop()
@@ -569,6 +660,7 @@ class LoopAwarePlayer(
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+        Timers.quiet = false // a new queue counts again (sleep/wake set it back after)
         restoring?.let { return restoreNow(mediaItems, startIndex, startPositionMs, it) }
         nav = Nav.NONE
         if (shuffleModeEnabled && mediaItems.size > 1) {
@@ -583,6 +675,7 @@ class LoopAwarePlayer(
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
+        Timers.quiet = false
         if (shuffleModeEnabled && mediaItems.size > 1) {
             original = mediaItems.toList()
             nav = Nav.NONE

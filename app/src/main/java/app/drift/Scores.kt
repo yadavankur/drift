@@ -371,6 +371,7 @@ class ScoreTracker(private val player: LoopAwarePlayer, private val context: and
     private fun present() {
         val k = key ?: return
         if (presentedKey == k) return
+        if (Timers.quiet) { presentedKey = k; firstTime = false; wasLucky = false; return } // sleep/wake plays don't teach
         presentedKey = k
         val p = Scores.presented(k)
         firstTime = p.firstTime
@@ -400,7 +401,7 @@ class ScoreTracker(private val player: LoopAwarePlayer, private val context: and
         handoff = false
         tick()
         val heard = heardEnough()
-        if (prev != null) {
+        if (prev != null && !Timers.quiet) {
             when {
                 // Reached the end, but mostly by dragging the seek bar: neither a finish nor a skip.
                 (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
@@ -418,7 +419,7 @@ class ScoreTracker(private val player: LoopAwarePlayer, private val context: and
                 }
             }
         }
-        if (nav == Nav.PREV && newKey != null && newKey == lastSkipped) Scores.refund(newKey)
+        if (nav == Nav.PREV && newKey != null && newKey == lastSkipped && !Timers.quiet) Scores.refund(newKey)
         lastSkipped = skippedNow
         key = newKey
         presentedKey = null

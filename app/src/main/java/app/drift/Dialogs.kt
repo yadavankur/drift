@@ -259,9 +259,19 @@ fun PlaylistOptions(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     onEditRules: (() -> Unit)? = null,
+    onSleep: ((Int) -> Unit)? = null,
+    onWake: ((Int, Int, Timers.Days) -> Unit)? = null,
+    onClearWake: () -> Unit = {},
 ) {
     var mode by remember { mutableStateOf("menu") }
     when (mode) {
+        "sleep" -> SleepDialog(playlist.name, onSleep = { onSleep?.invoke(it); onDismiss() }, onDismiss = onDismiss)
+        "wake" -> WakeDialog(
+            playlist.name,
+            onSet = { h, m, d -> onWake?.invoke(h, m, d); onDismiss() },
+            onClear = { onClearWake(); onDismiss() },
+            onDismiss = onDismiss,
+        )
         "rename" -> NameDialog(
             title = if (playlist.isAnyFavourites) "Rename listener" else "Rename playlist",
             initial = playlist.name,
@@ -289,6 +299,14 @@ fun PlaylistOptions(
                         color = Mist,
                     )
                     if (onEditRules != null) TextButton(onClick = { onDismiss(); onEditRules() }) { Text("Edit rules", color = Foam) }
+                    if (onSleep != null) TextButton(onClick = { mode = "sleep" }) { Text("🌙  Sleep timer", color = Foam) }
+                    if (onWake != null) TextButton(onClick = { mode = "wake" }) {
+                        val w = Timers.wake.value
+                        Text(
+                            if (w != null && w.listName == playlist.name) "⏰  Wake-up: ${Timers.clock(w.hour, w.minute)}" else "⏰  Wake up to this",
+                            color = Foam,
+                        )
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { mode = "rename" }) { Text("Rename", color = Coral) } },
@@ -554,5 +572,100 @@ fun SaveSearchDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
+    )
+}
+
+/** Sleep timer (#14): shuffle this list, fade out and stop. */
+@Composable
+fun SleepDialog(name: String, onSleep: (Int) -> Unit, onDismiss: () -> Unit) {
+    val ends = Timers.sleepEnds.value
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("🌙  Sleep timer", color = TextHi) },
+        text = {
+            Column {
+                Text(
+                    "Shuffles \u201C$name\u201D, then fades out and stops. These plays don't teach your shuffle.",
+                    color = Mist,
+                )
+                if (ends != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (ends == Timers.AFTER_SONG.toLong()) "On: stops after this song"
+                        else "On: stops at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ends))}",
+                        color = Amber,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                listOf(15, 30, 45, 60).forEach { m ->
+                    TextButton(onClick = { onSleep(m) }) { Text("$m minutes", color = TextHi) }
+                }
+                TextButton(onClick = { onSleep(Timers.AFTER_SONG) }) { Text("After one song", color = TextHi) }
+            }
+        },
+        confirmButton = {
+            if (ends != null) TextButton(onClick = { onSleep(Timers.CANCEL) }) { Text("Turn off", color = Coral) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
+    )
+}
+
+/** Wake-up (#30): at the set time, this list shuffles, fading in. One wake-up at a time. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WakeDialog(name: String, onSet: (Int, Int, Timers.Days) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val current = Timers.wake.value
+    val state = androidx.compose.material3.rememberTimePickerState(
+        initialHour = current?.hour ?: 7,
+        initialMinute = current?.minute ?: 0,
+        is24Hour = android.text.format.DateFormat.is24HourFormat(context),
+    )
+    var days by remember { mutableStateOf(current?.days ?: Timers.Days.WEEKDAYS) }
+    val allowed = Timers.canWake(context)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("⏰  Wake up to \u201C$name\u201D", color = TextHi) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (current != null) {
+                    Text(
+                        "Set: ${Timers.clock(current.hour, current.minute)}, ${current.days.label.lowercase()}, with \u201C${current.listName}\u201D." +
+                            if (current.listName != name) " Setting it here moves it." else "",
+                        color = Amber,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                androidx.compose.material3.TimeInput(state = state)
+                Row {
+                    Timers.Days.values().forEach { d ->
+                        TextButton(onClick = { days = d }) {
+                            Text(d.label, color = if (d == days) Coral else Mist, fontWeight = if (d == days) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                Text("Fades in over 45 seconds. These plays don't teach your shuffle.", color = Mist)
+                if (!allowed) {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                    .setData(android.net.Uri.parse("package:${context.packageName}")),
+                            )
+                        }
+                    }) { Text("Allow Drift to set alarms (needed to wake on time)", color = Coral) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSet(state.hour, state.minute, days) }) { Text("Set", color = Coral) } },
+        dismissButton = {
+            Row {
+                if (current != null) TextButton(onClick = onClear) { Text("Remove", color = Danger) }
+                TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) }
+            }
+        },
     )
 }

@@ -170,7 +170,7 @@ class PlayTracker(private val player: Player) : Player.Listener {
         val k = key ?: return
         if (!counted && playedMs() >= 20_000) {
             counted = true
-            PlayStats.record(k)
+            if (!Timers.quiet) PlayStats.record(k) // sleep/wake plays aren't counted
         }
     }
 
