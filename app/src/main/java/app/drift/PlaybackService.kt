@@ -43,6 +43,7 @@ class PlaybackService : MediaLibraryService() {
     private val profileCmd = SessionCommand("drift.PROFILE", Bundle.EMPTY)
     private val resumeCmd = SessionCommand("drift.RESUME", Bundle.EMPTY)
     private val sleepCmd = SessionCommand(Timers.SLEEP_CMD, Bundle.EMPTY)
+    private val reloadCmd = SessionCommand("drift.RELOAD", Bundle.EMPTY)
     private var exoRef: ExoPlayer? = null
     private val timerHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var sleepAfterSong = false
@@ -191,7 +192,7 @@ class PlaybackService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd).add(resumeCmd).add(sleepCmd)
+                    .add(back10).add(fwd10).add(favCmd).add(shuffleCmd).add(repeatCmd).add(profileCmd).add(resumeCmd).add(sleepCmd).add(reloadCmd)
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands)
@@ -217,6 +218,7 @@ class PlaybackService : MediaLibraryService() {
                     shuffleCmd.customAction -> p.shuffleModeEnabled = !p.shuffleModeEnabled
                     profileCmd.customAction -> Profiles.next(this@PlaybackService)
                     resumeCmd.customAction -> (localPlayer as? LoopAwarePlayer)?.let { resumeSaved(it) }
+                    reloadCmd.customAction -> reload(args.getString("id"), args.getLong("shift"))
                     sleepCmd.customAction -> startSleep(args.getString("list"), args.getString("name"), args.getInt("minutes", Timers.CANCEL))
                     repeatCmd.customAction -> p.repeatMode = when (p.repeatMode) {
                         Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -393,6 +395,21 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    /** The playing song's file was just rewritten (tags or trim): load it again at the same spot. */
+    private fun reload(id: String?, shiftMs: Long) {
+        val p = localPlayer ?: return
+        val i = p.currentMediaItemIndex
+        if (id == null || i < 0 || p.getMediaItemAt(i).mediaId != id) return
+        val item = id.toLongOrNull()?.let { Catalog.byId(this)[it] }?.toMediaItem() ?: return
+        val pos = (p.currentPosition - shiftMs).coerceAtLeast(0L)
+        val wasQuiet = Timers.quiet
+        Timers.quiet = true // swapping the item isn't a finish or a skip
+        p.addMediaItem(i + 1, item)
+        p.seekTo(i + 1, pos)
+        p.removeMediaItem(i)
+        Timers.quiet = wasQuiet
+    }
 
     // ---------- Sleep timer (#14) and wake-up (#30) ----------
 

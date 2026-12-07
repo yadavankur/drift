@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -83,6 +84,8 @@ fun TrackMenu(
     onNudge: (Int) -> Unit = {},
     score: Double? = null,
     onRemoveFromQueue: (() -> Unit)? = null,
+    onEditTags: (() -> Unit)? = null,
+    onTrim: (() -> Unit)? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
@@ -135,6 +138,8 @@ fun TrackMenu(
             }
             MenuItem(Icons.Rounded.Info, "Information") { onDismiss(); onInfo() }
             MenuItem(Icons.Rounded.Edit, "Rename file…") { onDismiss(); onRename() }
+            if (onEditTags != null) MenuItem(Icons.Rounded.Edit, "Edit tags…") { onDismiss(); onEditTags() }
+            if (onTrim != null) MenuItem(Icons.Rounded.ContentCut, "Trim…") { onDismiss(); onTrim() }
             if (onRemoveFromQueue != null) {
                 MenuItem(Icons.Rounded.RemoveCircleOutline, "Remove from queue") { onRemoveFromQueue(); onDismiss() }
             }
@@ -262,6 +267,7 @@ fun PlaylistOptions(
     onSleep: ((Int) -> Unit)? = null,
     onWake: ((Int, Int, Timers.Days) -> Unit)? = null,
     onClearWake: () -> Unit = {},
+    onEditTags: (() -> Unit)? = null,
 ) {
     var mode by remember { mutableStateOf("menu") }
     when (mode) {
@@ -299,6 +305,7 @@ fun PlaylistOptions(
                         color = Mist,
                     )
                     if (onEditRules != null) TextButton(onClick = { onDismiss(); onEditRules() }) { Text("Edit rules", color = Foam) }
+                    if (onEditTags != null) TextButton(onClick = { onDismiss(); onEditTags() }) { Text("✎  Edit tags of all songs", color = Foam) }
                     if (onSleep != null) TextButton(onClick = { mode = "sleep" }) { Text("🌙  Sleep timer", color = Foam) }
                     if (onWake != null) TextButton(onClick = { mode = "wake" }) {
                         val w = Timers.wake.value
@@ -667,5 +674,153 @@ fun WakeDialog(name: String, onSet: (Int, Int, Timers.Days) -> Unit, onClear: ()
                 TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) }
             }
         },
+    )
+}
+
+/**
+ * Edit tags (#22) for one song (current values filled in) or many (values they share filled in;
+ * only fields you change are written).
+ */
+@Composable
+fun TagDialog(tracks: List<Track>, onSave: (Map<FileEdit.Field, String>) -> Unit, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val single = tracks.size == 1
+    val values = remember { androidx.compose.runtime.mutableStateMapOf<FileEdit.Field, String>() }
+    val dirty = remember { androidx.compose.runtime.mutableStateListOf<FileEdit.Field>() }
+    var loading by remember { mutableStateOf(single) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (single) {
+            val read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { FileEdit.readTags(context, tracks[0]) }.getOrNull()
+            }
+            read?.forEach { (k, v) -> if (k !in dirty) values[k] = v }
+            loading = false
+        } else {
+            tracks.map { it.artist }.distinct().singleOrNull()?.let { values[FileEdit.Field.ARTIST] = it }
+            tracks.map { it.album }.distinct().singleOrNull()?.let { values[FileEdit.Field.ALBUM] = it }
+        }
+    }
+    val fields = if (single) FileEdit.Field.values().toList()
+    else FileEdit.Field.values().filter { it != FileEdit.Field.TITLE && it != FileEdit.Field.TRACK }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = {
+            Text(if (single) "Edit tags" else "Edit tags of ${tracks.size} songs", color = TextHi)
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    if (single) tracks[0].fileName
+                    else "Only the fields you change are written. Leave a field alone to keep each song's own.",
+                    color = Mist,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (loading) Text("Reading tags…", color = Mist)
+                fields.forEach { f ->
+                    androidx.compose.material3.OutlinedTextField(
+                        value = values[f].orEmpty(),
+                        onValueChange = { values[f] = it; if (f !in dirty) dirty.add(f) },
+                        label = { Text(f.label) },
+                        singleLine = true,
+                        keyboardOptions = if (f == FileEdit.Field.YEAR || f == FileEdit.Field.TRACK)
+                            androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                        else androidx.compose.foundation.text.KeyboardOptions.Default,
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = TextHi, unfocusedTextColor = TextHi,
+                            focusedBorderColor = Coral, focusedLabelColor = Coral, cursorColor = Coral,
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = dirty.isNotEmpty(),
+                onClick = { onSave(dirty.associateWith { values[it].orEmpty() }) },
+            ) { Text("Save", color = if (dirty.isNotEmpty()) Coral else Mist) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
+    )
+}
+
+private fun clockMs(ms: Long): String {
+    val s = ms / 1000
+    return "%d:%02d.%d".format(s / 60, s % 60, (ms % 1000) / 100)
+}
+
+/**
+ * Trim the file itself (#17): pick where the song starts and ends. When it's the song playing,
+ * "now" buttons take the current spot, and you can listen to each edge before saving.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrimDialog(
+    track: Track,
+    isCurrent: Boolean,
+    positionMs: Long,
+    hasOriginal: Boolean,
+    onSeek: (Long) -> Unit,
+    onTrim: (Long, Long) -> Unit,
+    onRestore: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val dur = track.durationMs.coerceAtLeast(1L)
+    var range by remember { mutableStateOf(0f..dur.toFloat()) }
+    val start = range.start.toLong()
+    val end = range.endInclusive.toLong()
+    val changed = start > 0 || end < dur
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("Trim", color = TextHi) },
+        text = {
+            Column {
+                Text(track.title, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.RangeSlider(
+                    value = range,
+                    onValueChange = { range = it },
+                    valueRange = 0f..dur.toFloat(),
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Coral, activeTrackColor = Coral),
+                )
+                Row {
+                    Text("Start ${clockMs(start)}", color = TextHi, modifier = Modifier.weight(1f))
+                    Text("End ${clockMs(end)}", color = TextHi)
+                }
+                Text("New length ${clockMs(end - start)} (was ${clockMs(dur)})", color = Mist, style = MaterialTheme.typography.bodySmall)
+                if (isCurrent) {
+                    Spacer(Modifier.height(4.dp))
+                    Row {
+                        TextButton(onClick = { range = minOf(positionMs, end - 1000).coerceAtLeast(0).toFloat()..range.endInclusive }) {
+                            Text("Start = now", color = Foam)
+                        }
+                        TextButton(onClick = { range = range.start..maxOf(positionMs, start + 1000).coerceAtMost(dur).toFloat() }) {
+                            Text("End = now", color = Foam)
+                        }
+                    }
+                    Row {
+                        TextButton(onClick = { onSeek(start) }) { Text("▶ Hear start", color = Foam) }
+                        TextButton(onClick = { onSeek((end - 5000).coerceAtLeast(start)) }) { Text("▶ Hear end", color = Foam) }
+                    }
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Tip: play the song first to set the points by ear.", color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "This changes the file itself. Drift keeps the original so you can restore it.",
+                    color = Mist, style = MaterialTheme.typography.bodySmall,
+                )
+                if (hasOriginal) TextButton(onClick = onRestore) { Text("Restore the original", color = Amber) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = changed && end - start >= 1000, onClick = { onTrim(start, end) }) {
+                Text("Trim", color = if (changed) Coral else Mist)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
     )
 }

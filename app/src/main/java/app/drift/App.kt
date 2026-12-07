@@ -87,6 +87,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Tab { Playlists, Recent, Fav, Popular }
@@ -213,6 +215,9 @@ fun DriftApp(controller: MediaController?) {
     var infoFor by remember { mutableStateOf<Track?>(null) }
     var showFolders by remember { mutableStateOf(false) }
     var renameFor by remember { mutableStateOf<Track?>(null) }
+    var tagsFor by remember { mutableStateOf<List<Track>?>(null) }
+    var trimFor by remember { mutableStateOf<Track?>(null) }
+    var pendingEdit by remember { mutableStateOf<Pair<List<Track>, Pair<String, suspend (Track) -> Long>>?>(null) }
     var pendingRename by remember { mutableStateOf<Pair<Track, String>?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var renameProfile by remember { mutableStateOf(false) }
@@ -504,6 +509,79 @@ fun DriftApp(controller: MediaController?) {
         } catch (e: Exception) {
             toast("Couldn't rename this file")
         }
+    }
+
+    // ---- Changing the files themselves: tags (#22) and trim (#17) ----
+    val editScope = rememberCoroutineScope()
+
+    /** Moves scores, plays, playlists and history from one fingerprint to another. */
+    fun migrateKey(old: String, new: String) {
+        if (old == new) return
+        Scores.renameKey(old, new)
+        PlayStats.renameKey(old, new)
+        Profiles.forEachOther(context) {
+            Scores.renameKey(old, new)
+            PlayStats.renameKey(old, new)
+        }
+        store.renameKey(old, new)
+        KeyAliases.add(old, new)
+    }
+
+    fun runEdit(list: List<Track>, label: String, job: suspend (Track) -> Long) {
+        toast(label)
+        editScope.launch {
+            var failed = 0
+            val shifts = HashMap<Long, Long>()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                list.forEach { t ->
+                    runCatching { shifts[t.id] = job(t) }.onFailure { failed++ }
+                }
+                FileEdit.rescan(context, list.map { it.uri })
+            }
+            // A new length means a new fingerprint: carry everything across.
+            list.forEach { t ->
+                val d = FileEdit.durationOf(context, t.uri) ?: return@forEach
+                migrateKey(t.key, "${t.fileName.lowercase()}|${d / 1000}")
+            }
+            Catalog.invalidate()
+            scanKey++
+            // The song playing was rewritten under the player: reload it at the same spot.
+            list.firstOrNull { it.id.toString() == currentId }?.let { t ->
+                val args = android.os.Bundle().apply {
+                    putString("id", t.id.toString()); putLong("shift", shifts[t.id] ?: 0L)
+                }
+                controller?.sendCustomCommand(androidx.media3.session.SessionCommand("drift.RELOAD", android.os.Bundle.EMPTY), args)
+            }
+            val ok = list.size - failed
+            toast(when {
+                failed == 0 -> if (list.size == 1) "Done" else "Done: $ok songs"
+                ok == 0 -> "Couldn't change ${if (list.size == 1) "this file" else "these files"}"
+                else -> "Done: $ok songs, $failed couldn't be changed"
+            })
+        }
+    }
+
+    val editLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val p = pendingEdit
+        pendingEdit = null
+        if (result.resultCode == Activity.RESULT_OK && p != null) runEdit(p.first, p.second.first, p.second.second)
+    }
+
+    /** Asks Android once for permission to change these files, then runs [job] on each. */
+    fun editFiles(list: List<Track>, label: String, job: suspend (Track) -> Long) {
+        if (list.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                pendingEdit = list to (label to job)
+                val pi = MediaStore.createWriteRequest(context.contentResolver, list.map { it.uri })
+                editLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            } catch (e: Exception) {
+                pendingEdit = null
+                toast("Couldn't ask to change these files")
+            }
+        } else runEdit(list, label, job)
     }
 
     // The exact queue you had (order, shuffle, which list), not just the last song.
@@ -901,6 +979,47 @@ fun DriftApp(controller: MediaController?) {
             onNudge = { Scores.nudge(t.key, it) },
             score = remember(scoreVersion, favKeys, listKeys) { Scores.weight(t.key, t.key in favKeys, t.key in listKeys) },
             onRename = { renameFor = t },
+            onEditTags = if (FileEdit.canTag(t)) ({ tagsFor = listOf(t) }) else null,
+            onTrim = if (FileEdit.canTrim(t)) ({ trimFor = t }) else null,
+        )
+    }
+
+    tagsFor?.let { list ->
+        TagDialog(
+            tracks = list,
+            onSave = { changes ->
+                tagsFor = null
+                editFiles(list, "Saving tags…") { t ->
+                    FileEdit.writeTags(context, t, changes)
+                    0L
+                }
+            },
+            onDismiss = { tagsFor = null },
+        )
+    }
+
+    trimFor?.let { t ->
+        TrimDialog(
+            track = t,
+            isCurrent = currentId == t.id.toString(),
+            positionMs = positionMs,
+            hasOriginal = remember(t.id) { FileEdit.hasOriginal(context, t) },
+            onSeek = { ms -> controller?.let { it.seekTo(ms); it.play() } },
+            onTrim = { s, e ->
+                trimFor = null
+                editFiles(listOf(t), "Trimming…") { tr ->
+                    FileEdit.trim(context, tr, s, e)
+                    s
+                }
+            },
+            onRestore = {
+                trimFor = null
+                editFiles(listOf(t), "Restoring…") { tr ->
+                    FileEdit.restoreOriginal(context, tr)
+                    0L
+                }
+            },
+            onDismiss = { trimFor = null },
         )
     }
 
@@ -965,6 +1084,10 @@ fun DriftApp(controller: MediaController?) {
             onClearWake = {
                 Timers.clearWake(context)
                 toast("Wake-up removed")
+            },
+            onEditTags = {
+                val songs = store.resolve(p, byLongId, byKey, tracks).filter { FileEdit.canTag(it) }
+                if (songs.isEmpty()) toast("No songs here can have their tags edited") else tagsFor = songs
             },
         )
     }

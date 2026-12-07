@@ -13,8 +13,8 @@ android {
         applicationId = "app.drift"
         minSdk = 26
         targetSdk = 34
-        versionCode = 34
-        versionName = "0.29.0"
+        versionCode = 35
+        versionName = "0.30.0"
     }
 
     // A fixed key so every build installs as an update over the last one.
@@ -66,6 +66,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.guava:guava:33.3.0-android")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Reading and writing song tags (#22), and carrying tags across a trim (#17).
+    implementation("net.jthink:jaudiotagger:3.0.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // real JSON for unit tests (Android's is a stub)
