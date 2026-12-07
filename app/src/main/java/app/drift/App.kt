@@ -761,6 +761,7 @@ fun DriftApp(controller: MediaController?) {
                                 AutoKind.Top -> "Songs you play 3 or more times in 30 days show up here. A play counts after 20 seconds."
                                 AutoKind.History -> "Songs you play for 20 seconds or more show up here."
                                 AutoKind.Rare -> "Songs you keep skipping (6 or more skips beyond full plays) show up here. Candidates to delete."
+                                AutoKind.Flagged -> "Flag a song from its ⋮ menu (or in the car) to deal with it later."
                             },
                         )
                     }
