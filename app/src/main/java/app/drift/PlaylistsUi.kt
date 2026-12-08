@@ -136,20 +136,24 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** One built-in list as a tile in the grid (#52). */
+/** One built-in list as a compact tile: icon left, name and count beside it (#52). */
 @Composable
 private fun ListTile(art: @Composable () -> Unit, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
+    Row(
         modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(Deep)
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         art()
-        Spacer(Modifier.height(10.dp))
-        Text(title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -175,9 +179,9 @@ fun PlaylistList(
     val fav = playlists.firstOrNull { it.isFavourites }
     // The built-in lists: four in a 2×2 grid, the rest hidden until the chevron flattens the grid (#52).
     val shown = setOf(AutoKind.Recent, AutoKind.Top, AutoKind.History)
-    fun tileOf(a: AutoList) = TileItem(a.id, a.name, "${count(a.tracks.size)} · ${a.hint}") { AutoArt(a.kind, 40.dp) }
+    fun tileOf(a: AutoList) = TileItem(a.id, a.name, count(a.tracks.size)) { AutoArt(a.kind, 36.dp) }
     val primary = buildList {
-        fav?.let { f -> add(TileItem(f.id, f.name, count(countOf(f))) { PlaylistArt(f, 40.dp) }) }
+        fav?.let { f -> add(TileItem(f.id, f.name, count(countOf(f))) { PlaylistArt(f, 36.dp) }) }
         autos.filter { it.kind in shown }.forEach { add(tileOf(it)) }
     }.filter { hit(it.title) }
     val hidden = autos.filter { it.kind !in shown }.map { tileOf(it) }.filter { hit(it.title) }
@@ -214,12 +218,19 @@ fun PlaylistList(
             }
         }
         if (primary.isNotEmpty() || hidden.isNotEmpty()) {
-            item(key = "smart") { SectionLabel("Made for you") }
+            item(key = "smart") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(end = 16.dp)) {
+                    Box(Modifier.weight(1f)) { SectionLabel("Made for you") }
+                    if (q.isEmpty() && autos.any { it.kind !in shown }) {
+                        MoreChevron(flat, autos.count { it.kind !in shown }, Modifier.padding(top = 12.dp)) { flat = !flat }
+                    }
+                }
+            }
             if (!flat && q.isEmpty()) {
                 // 2×2 grid.
                 primary.chunked(2).forEachIndexed { r, pair ->
                     item(key = "grid$r") {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                             pair.forEachIndexed { k, t ->
                                 if (k == 1) Spacer(Modifier.width(10.dp))
                                 ListTile(t.art, t.title, t.subtitle, { onOpen(t.id) }, Modifier.weight(1f))
@@ -237,45 +248,7 @@ fun PlaylistList(
                         modifier = Modifier.padding(vertical = 5.dp),
                     ) {
                         items(primary + hidden, key = { it.id }) { t ->
-                            ListTile(t.art, t.title, t.subtitle, { onOpen(t.id) }, Modifier.width(150.dp))
-                        }
-                    }
-                }
-            }
-            if (q.isEmpty() && autos.any { it.kind !in shown }) {
-                item(key = "chevron") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { flat = !flat }
-                                .padding(horizontal = 18.dp, vertical = 4.dp),
-                        ) {
-                            Icon(
-                                if (flat) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = if (flat) "Back to the grid" else "Show more lists",
-                                tint = Mist,
-                                modifier = Modifier.size(28.dp),
-                            )
-                            // How many more lists are tucked away.
-                            if (!flat) {
-                                Box(
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 10.dp, y = (-2).dp)
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(Coral),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        "${autos.count { it.kind !in shown }}",
-                                        color = Ink,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
+                            ListTile(t.art, t.title, t.subtitle, { onOpen(t.id) }, Modifier.width(170.dp))
                         }
                     }
                 }
@@ -294,10 +267,11 @@ fun PlaylistList(
             }
         }
         if (q.isEmpty()) item(key = "new") {
-            NewRow("New curated playlist", "You pick the songs", Coral, onNew)
-        }
-        if (q.isEmpty()) item(key = "new-rules") {
-            NewRow("New rule playlist", "Builds itself from rules, by hand, from a template or with AI", Foam, onNewRules)
+            // Two small buttons instead of two big rows: more room for your lists.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NewChip("Curated", Coral, Modifier.weight(1f), onNew)
+                NewChip("Rule", Foam, Modifier.weight(1f), onNewRules)
+            }
         }
         items(mine, key = { it.id }) { p ->
             val sub = p.ruleGroup?.let { "${Smart.format(it)} · ${count(countOf(p))}" } ?: count(countOf(p))
@@ -415,6 +389,54 @@ fun PlaylistDetail(
                 tracks, grouped = false, currentId = currentId, isPlaying = isPlaying,
                 onPlay = onPlay, onMenu = onMenu, groupOf = groupOf, subtitleOf = subtitleOf,
             )
+        }
+    }
+}
+
+@Composable
+private fun NewChip(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Deep)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("New $label", color = color, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The chevron that flattens the grid, with a bubble counting the hidden lists. */
+@Composable
+private fun MoreChevron(flat: Boolean, hidden: Int, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+    ) {
+        Icon(
+            if (flat) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = if (flat) "Back to the grid" else "Show more lists",
+            tint = Mist,
+            modifier = Modifier.size(28.dp),
+        )
+        if (!flat) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 8.dp, y = (-4).dp)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Coral),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("$hidden", color = Ink, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
