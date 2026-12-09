@@ -690,8 +690,19 @@ fun DriftApp(controller: MediaController?) {
                     toast(if (!plainShuffle) "Shuffle: plain random" else "Shuffle: learns from you")
                 },
             )
-            // Search is everywhere (#34). On the Lists screen itself it's a floating 🔍 instead (#52).
+            // Search is everywhere (#34). On the Lists screen itself it hides behind a floating 🔍 (#52)
+            // and comes back up here, focused, when you tap it.
             if (tab != Tab.Playlists || openPlaylist != null) SearchField(query) { query = it }
+            else if (listSearch || query.isNotBlank()) {
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(Unit) { if (listSearch) runCatching { focus.requestFocus() } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).focusRequester(focus)) { SearchField(query) { query = it } }
+                    IconButton(onClick = { query = ""; listSearch = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close search", tint = Mist)
+                    }
+                }
+            }
             if (tab != Tab.Playlists) {
                 if (query.trim().length >= 3 && searchCount > 0) {
                     Row(
@@ -880,27 +891,10 @@ fun DriftApp(controller: MediaController?) {
                     ?: store.get(id)?.let { store.resolve(it, byLongId, byKey, tracks) }
             }
         } else null
-        // On the Lists screen: a floating 🔍 that slides the search bar in at the bottom (#52).
+        // On the Lists screen: a floating 🔍 that brings the search bar back at the top (#52).
         if (tab == Tab.Playlists && openList == null) {
             val fabBottom = if (current != null || showResume) 100.dp else 24.dp
-            if (listSearch || query.isNotBlank()) {
-                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(bottom = fabBottom - 8.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f).focusRequester(focus)) { SearchField(query) { query = it } }
-                    IconButton(onClick = { query = ""; listSearch = false }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close search", tint = Mist)
-                    }
-                }
-            } else {
+            if (!listSearch && query.isBlank()) {
                 SearchFab(
                     Modifier
                         .align(Alignment.BottomEnd)

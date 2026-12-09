@@ -136,23 +136,21 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** One built-in list as a compact tile: icon left, name and count beside it (#52). */
+/** One built-in list in the grid: its icon with the name (and count, when expanded) beside it. No box (#52). */
 @Composable
-private fun ListTile(art: @Composable () -> Unit, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ListTile(art: @Composable () -> Unit, title: String, subtitle: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Deep)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         art()
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column {
-            Text(title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium)
-            Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
     }
 }
@@ -179,9 +177,9 @@ fun PlaylistList(
     val fav = playlists.firstOrNull { it.isFavourites }
     // The built-in lists: four in a 2×2 grid, the rest hidden until the chevron flattens the grid (#52).
     val shown = setOf(AutoKind.Recent, AutoKind.Top, AutoKind.History)
-    fun tileOf(a: AutoList) = TileItem(a.id, a.name, count(a.tracks.size)) { AutoArt(a.kind, 36.dp) }
+    fun tileOf(a: AutoList) = TileItem(a.id, a.name, count(a.tracks.size)) { AutoArt(a.kind, 48.dp) }
     val primary = buildList {
-        fav?.let { f -> add(TileItem(f.id, f.name, count(countOf(f))) { PlaylistArt(f, 36.dp) }) }
+        fav?.let { f -> add(TileItem(f.id, f.name, count(countOf(f))) { PlaylistArt(f, 48.dp) }) }
         autos.filter { it.kind in shown }.forEach { add(tileOf(it)) }
     }.filter { hit(it.title) }
     val hidden = autos.filter { it.kind !in shown }.map { tileOf(it) }.filter { hit(it.title) }
@@ -218,40 +216,23 @@ fun PlaylistList(
             }
         }
         if (primary.isNotEmpty() || hidden.isNotEmpty()) {
-            item(key = "smart") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(end = 16.dp)) {
-                    Box(Modifier.weight(1f)) { SectionLabel("Made for you") }
-                    if (q.isEmpty() && autos.any { it.kind !in shown }) {
-                        MoreChevron(flat, autos.count { it.kind !in shown }, Modifier.padding(top = 12.dp)) { flat = !flat }
+            item(key = "smart") { SectionLabel("Made for you") }
+            // Collapsed: the four main lists, names only. Expanded: every list with its count.
+            val open = flat || q.isNotEmpty()
+            val tiles = if (open) primary + hidden else primary
+            tiles.chunked(2).forEachIndexed { r, pair ->
+                item(key = "grid$r") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+                        pair.forEachIndexed { k, t ->
+                            if (k == 1) Spacer(Modifier.width(8.dp))
+                            ListTile(t.art, t.title, if (open) t.subtitle else null, { onOpen(t.id) }, Modifier.weight(1f))
+                        }
+                        if (pair.size == 1) { Spacer(Modifier.width(8.dp)); Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-            if (!flat && q.isEmpty()) {
-                // 2×2 grid.
-                primary.chunked(2).forEachIndexed { r, pair ->
-                    item(key = "grid$r") {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            pair.forEachIndexed { k, t ->
-                                if (k == 1) Spacer(Modifier.width(10.dp))
-                                ListTile(t.art, t.title, t.subtitle, { onOpen(t.id) }, Modifier.weight(1f))
-                            }
-                            if (pair.size == 1) { Spacer(Modifier.width(10.dp)); Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            } else {
-                // Flattened: one row you can scroll sideways, with the hidden lists showing too.
-                item(key = "row") {
-                    androidx.compose.foundation.lazy.LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(vertical = 5.dp),
-                    ) {
-                        items(primary + hidden, key = { it.id }) { t ->
-                            ListTile(t.art, t.title, t.subtitle, { onOpen(t.id) }, Modifier.width(170.dp))
-                        }
-                    }
-                }
+            if (q.isEmpty() && autos.any { it.kind !in shown }) {
+                item(key = "toggle") { GridToggle(flat, autos.count { it.kind !in shown }) { flat = !flat } }
             }
         }
         item(key = "mine") {
@@ -410,33 +391,35 @@ private fun NewChip(label: String, color: Color, modifier: Modifier, onClick: ()
     }
 }
 
-/** The chevron that flattens the grid, with a bubble counting the hidden lists. */
+/** A line across with ② ⌄ in the middle (more lists hidden), or ⌃ Collapse when they're showing. */
 @Composable
-private fun MoreChevron(flat: Boolean, hidden: Int, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 2.dp),
+private fun GridToggle(open: Boolean, hidden: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            if (flat) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-            contentDescription = if (flat) "Back to the grid" else "Show more lists",
-            tint = Mist,
-            modifier = Modifier.size(28.dp),
-        )
-        if (!flat) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 8.dp, y = (-4).dp)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(Coral),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("$hidden", color = Ink, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Box(Modifier.weight(1f).height(1.dp).background(Mist.copy(alpha = 0.25f)))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!open) {
+                Box(Modifier.size(20.dp).clip(CircleShape).background(Coral), contentAlignment = Alignment.Center) {
+                    Text("$hidden", color = Ink, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(4.dp))
             }
+            Icon(
+                if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (open) "Collapse" else "Show more lists",
+                tint = Mist,
+                modifier = Modifier.size(24.dp),
+            )
+            if (open) Text("Collapse", color = Mist, style = MaterialTheme.typography.labelMedium)
         }
+        Box(Modifier.weight(1f).height(1.dp).background(Mist.copy(alpha = 0.25f)))
     }
 }
