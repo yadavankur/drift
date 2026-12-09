@@ -93,7 +93,7 @@ fun AutoArt(kind: AutoKind, size: Dp) = when (kind) {
 }
 
 @Composable
-private fun ListRow(
+internal fun ListRow(
     art: @Composable () -> Unit,
     title: String,
     subtitle: String,
@@ -126,7 +126,7 @@ private fun ListRow(
 private fun count(n: Int) = if (n == 1) "1 track" else "$n tracks"
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text,
         color = Coral,

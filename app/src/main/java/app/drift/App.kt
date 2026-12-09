@@ -803,6 +803,35 @@ fun DriftApp(controller: MediaController?) {
                             else "Nothing here yet. Tap ⋮ on any track and choose Add to playlist.",
                         )
                     }
+                    // Searching on Lists: the songs that match, like any other tab, with matching lists on top.
+                    tab == Tab.Playlists && query.isNotBlank() -> {
+                        val q = query.trim().lowercase()
+                        val autoHits = autos.filter { it.name.lowercase().contains(q) }
+                        val listHits = store.playlists.filter { it.name.lowercase().contains(q) }
+                        TrackList(
+                            list = visible,
+                            grouped = false,
+                            currentId = currentId,
+                            isPlaying = isPlaying,
+                            onPlay = { i -> playTapped(visible, i, "\u201C${query.trim()}\u201D") },
+                            onMenu = { t -> menuFor = MenuTarget(t, null) },
+                            header = {
+                                if (autoHits.isNotEmpty() || listHits.isNotEmpty()) {
+                                    item(key = "h-lists") { SectionLabel("Lists") }
+                                    items(autoHits, key = { "h-" + it.id }) { a ->
+                                        ListRow({ AutoArt(a.kind, 52.dp) }, a.name, "${a.tracks.size} tracks", { openPlaylist = a.id }, null)
+                                    }
+                                    items(listHits, key = { "h-" + it.id }) { p ->
+                                        ListRow({ PlaylistArt(p, 52.dp) }, p.name, "${store.resolve(p, byLongId, byKey, tracks).size} tracks",
+                                            { openPlaylist = p.id }, { editPlaylist = p })
+                                    }
+                                }
+                                item(key = "h-songs") {
+                                    SectionLabel(if (visible.isEmpty()) "No songs match" else "Songs · ${visible.size}")
+                                }
+                            },
+                        )
+                    }
                     tab == Tab.Playlists -> PlaylistList(
                         query = query,
                         songMatches = searchCount,
@@ -1579,10 +1608,12 @@ fun TrackList(
     onMenu: (Track) -> Unit,
     groupOf: ((Track) -> String)? = null,
     subtitleOf: ((Track) -> String)? = null,
+    header: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
 ) {
     val nowSec = remember { System.currentTimeMillis() / 1000 }
     val group: ((Track) -> String)? = groupOf ?: if (grouped) ({ t -> bucketFor(t.addedSec, nowSec) }) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        header?.invoke(this)
         var lastBucket: String? = null
         list.forEachIndexed { i, t ->
             if (group != null) {
