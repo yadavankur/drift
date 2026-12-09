@@ -1731,8 +1731,6 @@ internal fun MiniPlayer(
     onPrevTrack: () -> Unit = {},
 ) {
     var swipe by remember { mutableFloatStateOf(0f) }
-    // A thin line in the listener's colour along the top (#43).
-    val line = listenerColor(Profiles.current.intValue)
     Column(
         Modifier
             .fillMaxWidth()
@@ -1740,7 +1738,6 @@ internal fun MiniPlayer(
             .offset { IntOffset((swipe * 0.5f).roundToInt(), 0) }
             .clip(RoundedCornerShape(18.dp))
             .background(Deep)
-            .drawBehind { drawRect(line, size = androidx.compose.ui.geometry.Size(size.width, 3.dp.toPx())) }
             // Swipe left for next, right for the previous song.
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
