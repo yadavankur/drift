@@ -625,6 +625,9 @@ fun DriftApp(controller: MediaController?) {
     BackHandler(enabled = openPlaylist != null) { openPlaylist = null }
     BackHandler(enabled = showNow) { showNow = false }
     BackHandler(enabled = showTuning) { showTuning = false }
+    // Once the music is found, the tutorial shows (just once). Back always ends it.
+    LaunchedEffect(granted, scanned) { if (granted && scanned && !Tour.seen(context)) Tour.start(context) }
+    BackHandler(enabled = Tour.active && !showNow && !showTuning) { Tour.finish() }
 
     Box(Modifier.fillMaxSize().background(Ink)) {
         Column(Modifier.fillMaxSize()) {
@@ -737,7 +740,10 @@ fun DriftApp(controller: MediaController?) {
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Pill("Lists", tab == Tab.Playlists, icon = Icons.Rounded.Menu) { tab = Tab.Playlists }
+                Pill("Lists", tab == Tab.Playlists, icon = Icons.Rounded.Menu, modifier = Modifier.tourTarget("lists")) {
+                    tab = Tab.Playlists
+                    Tour.tapped("lists")
+                }
                 Pill("Recent", tab == Tab.Recent) { tab = Tab.Recent }
                 Pill(null, tab == Tab.Fav, icon = Icons.Rounded.Favorite) { tab = Tab.Fav }
                 Pill("Popular", tab == Tab.Popular) { tab = Tab.Popular }
@@ -903,15 +909,15 @@ fun DriftApp(controller: MediaController?) {
             }
             if (current != null) {
                 val frac = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
-                MiniPlayer(
+                Box(Modifier.tourTarget("mini")) { MiniPlayer(
                     track = current,
                     isPlaying = isPlaying,
                     progress = frac,
-                    onOpen = { showNow = true },
+                    onOpen = { showNow = true; Tour.tapped("mini") },
                     onToggle = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
                     onNext = { controller?.seekToNext() },
                     onPrevTrack = { controller?.seekToPreviousMediaItem() },
-                )
+                ) }
             }
             Spacer(Modifier.navigationBarsPadding())
         }
@@ -941,7 +947,9 @@ fun DriftApp(controller: MediaController?) {
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 20.dp, bottom = if (current != null || showResume) 100.dp else 24.dp)
+                    .tourTarget("shuffle")
             ) {
+                Tour.tapped("shuffle")
                 val list = openList ?: visible
                 val src = if (openList != null) openPlaylist?.let { id -> autos.firstOrNull { it.id == id }?.name ?: store.get(id)?.name } else tabSource
                 if (list.isNotEmpty()) playFrom(list, list.indices.random(), shuffle = true, source = src)
@@ -974,6 +982,12 @@ fun DriftApp(controller: MediaController?) {
                 },
                 onChange = { Scores.setRules(it) },
                 onClose = { showTuning = false },
+                onReplayTour = {
+                    showTuning = false
+                    openPlaylist = null
+                    if (tab == Tab.Playlists) tab = Tab.Recent
+                    Tour.start(context)
+                },
             )
         }
 
@@ -1027,6 +1041,9 @@ fun DriftApp(controller: MediaController?) {
                 )
             }
         }
+
+        // The launch tutorial (#64), over everything, and out of the way while a full screen is open.
+        if (Tour.active && !showNow && !showTuning) TourOverlay()
     }
 
     // ---------- sheets & dialogs ----------
@@ -1521,7 +1538,7 @@ internal fun Header(
         }
         Spacer(Modifier.width(10.dp))
         // Who's listening, in the corner (#48): tap for listeners and settings.
-        Box(Modifier.padding(bottom = 2.dp)) { ListenerAvatar(onClick = { menu = true }) }
+        Box(Modifier.padding(bottom = 2.dp).tourTarget("listener")) { ListenerAvatar(onClick = { menu = true; Tour.tapped("listener") }) }
     }
     // Over the header: the band with the listener's name after a switch.
     ListenerStrip()
@@ -1584,9 +1601,9 @@ internal fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-internal fun Pill(label: String?, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+internal fun Pill(label: String?, selected: Boolean, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) Coral.copy(alpha = 0.18f) else Deep)
             .clickable(onClick = onClick)

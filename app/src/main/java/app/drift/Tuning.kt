@@ -135,6 +135,7 @@ fun TuningScreen(
     preview: (Rules) -> List<Pair<String, String>>,
     onChange: (Rules) -> Unit,
     onClose: () -> Unit,
+    onReplayTour: () -> Unit = {},
 ) {
     val rows = remember(rules) { preview(rules) }
     Box(
@@ -303,6 +304,23 @@ fun TuningScreen(
                     onCheckedChange = { Features.setShare(ctx, it) },
                     colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
                 )
+            }
+
+            Section("Tour")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onReplayTour)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show the tour again", color = TextHi)
+                    Text("The first-run walk through shuffle, Lists, the listener circle and Now Playing.",
+                        color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Start", color = Coral, fontWeight = FontWeight.Bold)
             }
 
             Section("Fade log")
