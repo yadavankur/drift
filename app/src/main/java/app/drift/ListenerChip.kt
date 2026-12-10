@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Edit
@@ -197,6 +198,7 @@ fun ListenerSheet(
     onToggleAnimations: () -> Unit,
     onDismiss: () -> Unit,
     onServers: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -269,6 +271,8 @@ fun ListenerSheet(
                 SheetRow(Icons.Rounded.Restore, "Restore from a backup…", onClick = onRestore)
                 SheetRow(Icons.Rounded.Refresh, "Rescan music folder", onClick = onRescan)
                 if (onServers != null) SheetRow(Icons.Rounded.Cloud, "Music servers", onClick = onServers)
+                if (onShare != null) SheetRow(Icons.Rounded.Wifi,
+                    if (ShareServer.state.value != null) "Sharing on Wi-Fi (on)" else "Share on Wi-Fi", onClick = onShare)
                 SheetRow(Icons.Rounded.Shuffle, "Plain random shuffle", checked = plainShuffle, onClick = onTogglePlain)
                 SheetRow(Icons.Rounded.AutoAwesome, "Animations", checked = animations, onClick = onToggleAnimations)
             }

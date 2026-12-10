@@ -211,7 +211,7 @@ object Remote {
 
     /** Refreshes song lists older than a day, on Wi-Fi only, then updates the offline copies. Call off the main thread. */
     fun autoRefresh(context: Context) {
-        if (servers(context).isEmpty()) return
+        if (!Features.serversOn(context) || servers(context).isEmpty()) return
         if (Offline.unmetered(context)) {
             val p = context.getSharedPreferences("drift", Context.MODE_PRIVATE)
             servers(context).forEach { s ->

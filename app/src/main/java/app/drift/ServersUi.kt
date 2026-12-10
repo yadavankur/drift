@@ -299,3 +299,59 @@ private fun AddServerDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
     )
 }
+
+/** Share this phone's music on Wi-Fi (bold setting): start, see the address and code, stop. */
+@Composable
+fun ShareDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val st = ShareServer.state.value
+    var minutes by remember { mutableStateOf(120) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("Share on Wi-Fi", color = TextHi) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (st == null) {
+                    Text(
+                        "Anyone on this Wi-Fi can listen to this phone's songs in a browser, after typing a code " +
+                            "shown here. Read-only, Wi-Fi only, stops by itself. Their browser will warn about the " +
+                            "certificate once: that's expected for a phone.",
+                        color = Mist,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        listOf(30, 60, 120, 240).forEach { m ->
+                            TextButton(onClick = { minutes = m }) {
+                                Text(if (m < 60) "$m min" else "${m / 60} h", color = if (m == minutes) Coral else Mist)
+                            }
+                        }
+                    }
+                } else {
+                    Text("Open this in a browser on the same Wi-Fi:", color = Mist)
+                    Text(st.url, color = Amber, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Code", color = Mist)
+                    Text(st.code.chunked(3).joinToString(" "), color = TextHi, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.displaySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Stops at ${DateFormat.getTimeInstance(DateFormat.SHORT).format(java.util.Date(st.until))}",
+                        color = Mist)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Certificate fingerprint (to check in the browser if you like)", color = Mist,
+                        style = MaterialTheme.typography.labelSmall)
+                    Text(st.fingerprint, color = Mist, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+                problem?.let { Text(it, color = Danger, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        },
+        confirmButton = {
+            if (st == null) TextButton(onClick = {
+                problem = ShareService.start(context, minutes)
+            }) { Text("Start sharing", color = Coral) }
+            else TextButton(onClick = { ShareService.stop(context) }) { Text("Stop sharing", color = Danger) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = Mist) } },
+    )
+}
