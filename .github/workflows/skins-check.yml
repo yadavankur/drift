@@ -7,6 +7,9 @@ on:
     branches: [skins]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   same:
     runs-on: ubuntu-latest
@@ -40,11 +43,19 @@ jobs:
         working-directory: head
         run: gradle recordPaparazziDebug --tests 'app.drift.SkinShots'
 
-      - uses: actions/upload-artifact@v4
+      - name: Keep the renders in docs/skins/shots
         if: always()
-        with:
-          name: skin-shots
-          path: head/app/src/test/snapshots/images/*SkinShots*
+        working-directory: head
+        run: |
+          mkdir -p docs/skins/shots
+          for f in app/src/test/snapshots/images/*SkinShots*.png; do
+            n=$(basename "$f"); cp "$f" "docs/skins/shots/${n##*_}"
+          done
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add docs/skins/shots
+          git commit -m "Skin renders [skip ci]" || exit 0
+          git push
 
       - name: Why
         if: failure()
