@@ -28,9 +28,9 @@ class SkinShots {
     private fun skin(file: String): Skin =
         (SkinFile.read(File("../docs/skins/$file").readBytes()) as SkinFile.Result.Ok).skin
 
-    private fun shot(skin: Skin) = paparazzi.snapshot {
+    private fun shot(skin: Skin, art: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()) = paparazzi.snapshot {
         CompositionLocalProvider(LocalInspectionMode provides true) {
-            DriftTheme(skin) { Now() }
+            DriftTheme(skin, art) { Now() }
         }
     }
 
@@ -45,4 +45,12 @@ class SkinShots {
 
     @Test fun winter() = shot(skin("winter-solstice.json"))
     @Test fun diwali() = shot(skin("diwali.json"))
+    @Test fun frost() {
+        val p = SkinArt.prepare(SkinFile.read(File("../docs/skins/winter-frost.driftskin").readBytes()) as SkinFile.Result.Ok)
+        check(p.notes.isEmpty()) { p.notes.toString() }
+        // Drift's own clean copy reads back the same.
+        val again = SkinArt.prepare(SkinFile.read(SkinFile.canonical(p.skin, p.pngs)) as SkinFile.Result.Ok, encode = false)
+        check(again.skin == p.skin && again.notes.isEmpty()) { again.notes.toString() }
+        shot(again.skin, again.art)
+    }
 }

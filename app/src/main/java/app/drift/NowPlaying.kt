@@ -178,6 +178,8 @@ fun NowPlaying(
 @Composable
 fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
     val decor = LocalSkin.current.decor
+    val pictures = LocalSkin.current.pictures
+    val art = LocalSkinArt.current
     val backdrop = decor.backdrop
     val h = hueFor(state.track.title)
     val glowA = when (backdrop.glow) {
@@ -242,6 +244,11 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
             // Swallow taps so they don't reach the list underneath.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
     ) {
+        if (!pictures.isEmpty && art.isNotEmpty()) {
+            // Skin pictures (#24): background, top, bottom, corners. Behind every control.
+            val bg = Ink
+            Canvas(Modifier.matchParentSize()) { drawScreenPictures(pictures, art, bg) }
+        }
         if (decor.hasBackLayer) {
             // Skin shapes: particles, hangings, corner clusters (#24). Behind every control.
             Canvas(Modifier.matchParentSize()) { drawBackLayer(decor, accents, decorClock(decor, motion)) }
@@ -377,6 +384,10 @@ fun NowCover(
     ) {
         decor.frame?.let { f ->
             Canvas(Modifier.size(330.dp)) { drawFrame(f, accents, decorClock(decor, motion), half = 145.dp.toPx()) }
+        }
+        val art = LocalSkinArt.current
+        LocalSkin.current.pictures[PictureSlot.Frame]?.let { pic ->
+            if (pic.file in art) Canvas(Modifier.size(330.dp)) { drawCentredPicture(pic, art, across = 290.dp.toPx() * pic.scale) }
         }
         if (state.sparkle && animations) {
             // A few slow white dots orbiting your best-scored songs.
@@ -692,6 +703,10 @@ fun NowTransport(state: PlayerState, actions: PlayerActions, motion: Motion, dec
                 Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextHi, modifier = Modifier.size(38.dp))
             }
             Box(contentAlignment = Alignment.TopEnd) {
+                val art = LocalSkinArt.current
+                LocalSkin.current.pictures[PictureSlot.Centrepiece]?.let { pic ->
+                    if (pic.file in art) Canvas(Modifier.size(78.dp)) { drawCentredPicture(pic, art, across = size.minDimension * pic.scale) }
+                }
                 decor.halo?.let { halo ->
                     Canvas(Modifier.size(78.dp)) { drawHalo(halo, accents, decorClock(decor, motion), radius = size.minDimension / 2) }
                 }
