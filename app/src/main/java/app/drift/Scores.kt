@@ -39,7 +39,6 @@ data class Rules(
 
     companion object {
         val Balanced = Rules()
-        val Gentle = Rules(finishBoost = 0.05, skipPenalty = 0.05, limit = 3.0, favMul = 2.0, playlistMul = 1.25)
         val Strict = Rules(finishBoost = 0.15, skipPenalty = 0.20, limit = 8.0, missedLibraries = 1.5,
             missedCap = 2.0, favMul = 4.0, playlistMul = 2.0)
 
@@ -122,27 +121,53 @@ object Scores {
         file = File(dir, "scores${Profiles.suffix()}.json")
         rulesFile = File(dir, "rules.json")
         load()
-        rulesFile?.takeIf { it.exists() }?.let { f ->
-            runCatching { rules = Rules.fromJson(JSONObject(f.readText())) }
-        }
+        loadRules()
     }
 
-    /** Switch to the current profile's memory (rules stay shared). */
+    // ---- Each listener has their own learning settings; transitions (fades) are shared. ----
+    // The first listener (and Guest) use rules.json; the others rules_pN.json, starting as Strict.
+
+    private fun profileRulesFile(): File? =
+        Profiles.suffix().takeIf { it.isNotEmpty() }?.let { sfx -> rulesFile?.let { File(it.parentFile, "rules$sfx.json") } }
+
+    private fun readRules(f: File?): Rules? =
+        f?.takeIf { it.exists() }?.let { runCatching { Rules.fromJson(JSONObject(it.readText())) }.getOrNull() }
+
+    private fun withFadesOf(r: Rules, g: Rules) =
+        r.copy(fades = g.fades, maxFadeSec = g.maxFadeSec, overlapSec = g.overlapSec, seamDb = g.seamDb, maxOverlapSec = g.maxOverlapSec)
+
+    private fun loadRules() {
+        val shared = readRules(rulesFile) ?: Rules.Balanced
+        val own = profileRulesFile()
+        rules = if (own == null) shared else withFadesOf(readRules(own) ?: Rules.Strict, shared)
+    }
+
+    private fun write(f: File, r: Rules) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(r.toJson().toString())
+        tmp.renameTo(f)
+    }
+
+    /** Switch to the current profile's memory and learning settings. */
     fun reload(context: Context) {
         dayCount = 0; today = ""; plays = 0L
         last.clear(); lastAt.clear(); seenAt.clear(); fin.clear(); bonus.clear(); skips.clear(); nudges.clear()
         candidates.clear(); lucky.clear()
         file = File(context.applicationContext.filesDir, "scores${Profiles.suffix()}.json")
         load()
+        loadRules()
         version.intValue++
     }
 
+    /** Learning settings go to this listener; transitions go to everyone. */
     fun setRules(r: Rules) {
         rules = r
-        rulesFile?.let { f ->
-            val tmp = File(f.parentFile, "rules.json.tmp")
-            tmp.writeText(r.toJson().toString())
-            tmp.renameTo(f)
+        val shared = rulesFile ?: return run { version.intValue++ }
+        val own = profileRulesFile()
+        if (own == null) write(shared, r)
+        else {
+            write(own, r)
+            write(shared, withFadesOf(readRules(shared) ?: Rules.Balanced, r))
         }
         version.intValue++
     }
