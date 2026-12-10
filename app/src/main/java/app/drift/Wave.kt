@@ -136,6 +136,8 @@ object WaveStore {
     }
 
     private fun analyse(context: Context, t: Track): Wave? {
+        // Server songs aren't downloaded whole just to measure them (#56): plain fades for those.
+        if (t.isRemote) return null.also { problems[t.key] = "streamed from a server (not measured)" }
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {

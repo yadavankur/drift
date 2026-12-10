@@ -177,6 +177,8 @@ object Library {
                 )
             }
         }
+        // Songs from music servers (#56), from their saved lists: no network needed.
+        out += runCatching { Remote.tracks(context) }.getOrElse { emptyList() }
         return out.sortedBy { it.title.lowercase() }
     }
 

@@ -186,7 +186,7 @@ fun DriftApp(controller: MediaController?) {
     var baseFolder by remember { mutableStateOf(prefs.getString("base_folder", null)) }
     val tracks = remember(allTracks, baseFolder) {
         val b = baseFolder
-        if (b == null) allTracks else allTracks.filter { it.folder.startsWith(b, ignoreCase = true) }
+        if (b == null) allTracks else allTracks.filter { it.isRemote || it.folder.startsWith(b, ignoreCase = true) }
     }
     val byId = remember(allTracks) { allTracks.associateBy { it.id.toString() } }
     val byLongId = remember(allTracks) { allTracks.associateBy { it.id } }
@@ -435,6 +435,7 @@ fun DriftApp(controller: MediaController?) {
     }
 
     fun requestDelete(t: Track) {
+        if (t.isRemote) { toast("That song lives on a music server: Drift can't delete it"); return }
         deleting = t.id.toString()
         try {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -499,6 +500,7 @@ fun DriftApp(controller: MediaController?) {
     }
 
     fun requestRename(t: Track, newBase: String) {
+        if (t.isRemote) { toast("That song lives on a music server: rename it there"); return }
         val base = newBase.trim()
         val ext = t.fileName.substringAfterLast('.', "").let { if (it.isEmpty() || it == t.fileName) "" else ".$it" }
         val newFile = base + ext

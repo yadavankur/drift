@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google backup (Android 12+): keep Drift's data, but never server logins (#56) or the cached
+     audio from servers (it can be fetched again). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="secrets.bin" />
+        <exclude domain="file" path="secrets.bin.tmp" />
+        <exclude domain="file" path="stream-cache/" />
+        <exclude domain="database" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="secrets.bin" />
+        <exclude domain="file" path="secrets.bin.tmp" />
+        <exclude domain="file" path="stream-cache/" />
+    </device-transfer>
+</data-extraction-rules>

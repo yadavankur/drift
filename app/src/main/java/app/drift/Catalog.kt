@@ -47,7 +47,7 @@ object Catalog {
     /** Tracks in the base folder chosen in the app (and its subfolders). */
     fun base(context: Context): List<Track> {
         val b = baseFolder(context) ?: return all(context)
-        return all(context).filter { it.folder.startsWith(b, ignoreCase = true) }
+        return all(context).filter { it.isRemote || it.folder.startsWith(b, ignoreCase = true) }
     }
 
     fun trackForKey(context: Context, k: String): Track? =

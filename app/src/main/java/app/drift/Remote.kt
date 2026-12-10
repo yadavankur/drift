@@ -1,0 +1,204 @@
+package app.drift
+
+import android.content.Context
+import android.net.Uri
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/**
+ * Music servers (#56): Navidrome and other Subsonic-API servers, shared by every listener on this
+ * phone. servers.json holds names, addresses, usernames and pinned certificates (no secrets, so it
+ * can be backed up). Logins live in [Secrets]. Each server's song list is cached in
+ * remote_<id>.cache so the library opens instantly and works offline.
+ */
+object Remote {
+    data class Server(
+        val id: String,
+        val name: String,
+        val url: String,
+        val user: String,
+        /** True: signs in with an API key. False: username + password (Subsonic token). */
+        val apiKey: Boolean,
+        /** Confirmed self-signed certificate fingerprints, for trust on first use. */
+        val pins: List<String> = emptyList(),
+    ) {
+        val host: String get() = Uri.parse(url).host.orEmpty().lowercase()
+    }
+
+    const val SCHEME = "drift-remote"
+    private const val FILE = "servers.json"
+    private var servers: List<Server>? = null
+
+    // ---------- Servers ----------
+
+    @Synchronized
+    fun servers(context: Context): List<Server> = servers ?: runCatching {
+        val a = JSONArray(File(context.filesDir, FILE).readText())
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Server(
+                o.getString("id"), o.getString("name"), o.getString("url"), o.optString("user"),
+                o.optBoolean("apiKey"),
+                o.optJSONArray("pins")?.let { p -> (0 until p.length()).map { p.getString(it) } }.orEmpty(),
+            )
+        }
+    }.getOrElse { emptyList() }.also { servers = it; syncPins(it) }
+
+    @Synchronized
+    private fun save(context: Context, list: List<Server>) {
+        val a = JSONArray()
+        list.forEach { s ->
+            a.put(JSONObject().put("id", s.id).put("name", s.name).put("url", s.url).put("user", s.user)
+                .put("apiKey", s.apiKey).put("pins", JSONArray(s.pins)))
+        }
+        val f = File(context.filesDir, FILE)
+        val tmp = File(context.filesDir, "$FILE.tmp")
+        tmp.writeText(a.toString())
+        tmp.renameTo(f)
+        servers = list
+        syncPins(list)
+    }
+
+    private fun syncPins(list: List<Server>) {
+        Trust.pins = list.groupBy { it.host }.mapValues { (_, v) -> v.flatMap { it.pins }.toSet() }
+    }
+
+    fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(12)
+
+    /** Saves a server and its login (API key or password), replacing one with the same id. */
+    fun put(context: Context, s: Server, secret: String) {
+        Secrets.put(context, "srv:${s.id}:secret", secret)
+        save(context, servers(context).filter { it.id != s.id } + s)
+    }
+
+    /** Forgets a server: its login, its song list and its cached audio. */
+    fun remove(context: Context, id: String) {
+        Secrets.removeAll(context, "srv:$id:")
+        cacheFile(context, id).delete()
+        Streams.wipe(context, id)
+        save(context, servers(context).filter { it.id != id })
+        tracksCache = null
+    }
+
+    private fun secret(context: Context, s: Server): String? = Secrets.get(context, "srv:${s.id}:secret")
+
+    private fun auth(context: Context, s: Server): List<Pair<String, String>> {
+        val secret = secret(context, s) ?: throw IllegalStateException("Sign in to ${s.name} again")
+        return Subsonic.authParams(s.user, if (s.apiKey) secret else null, if (s.apiKey) null else secret)
+    }
+
+    private fun endpoint(context: Context, s: Server, method: String, extra: List<Pair<String, String>> = emptyList()): HttpUrl {
+        val b = "${s.url}/rest/$method".toHttpUrl().newBuilder()
+        (auth(context, s) + extra).forEach { (k, v) -> b.addQueryParameter(k, v) }
+        return b.build()
+    }
+
+    /** GET with a size cap; returns the text. Never logs the URL (it carries the login). */
+    private fun get(url: HttpUrl): String {
+        Trust.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IllegalStateException("The server replied ${r.code}")
+            val body = r.body ?: throw IllegalStateException("Empty reply")
+            val src = body.source()
+            if (src.request(Subsonic.MAX_BODY + 1)) throw IllegalStateException("The server's reply was too big")
+            return src.readUtf8()
+        }
+    }
+
+    /** Checks address and login. Throws with a friendly message (or a certificate error for trust on first use). */
+    fun test(context: Context, s: Server) {
+        Subsonic.body(get(endpoint(context, s, "ping.view")))
+    }
+
+    // ---------- Songs ----------
+
+    private fun cacheFile(context: Context, id: String) = File(context.filesDir, "remote_$id.cache")
+
+    /** Downloads the server's whole song list (in pages) and keeps it for offline use. Returns how many. */
+    fun refresh(context: Context, s: Server): Int {
+        val all = ArrayList<Subsonic.Song>()
+        for (page in 0 until Subsonic.MAX_PAGES) {
+            val songs = Subsonic.songs(get(endpoint(context, s, "search3.view", listOf(
+                "query" to "", "artistCount" to "0", "albumCount" to "0",
+                "songCount" to Subsonic.PAGE.toString(), "songOffset" to (page * Subsonic.PAGE).toString(),
+            ))))
+            all += songs
+            if (songs.size < Subsonic.PAGE) break
+        }
+        val a = JSONArray()
+        all.distinctBy { it.id }.forEach { g ->
+            a.put(JSONObject().put("id", g.id).put("title", g.title).put("artist", g.artist).put("album", g.album)
+                .put("dur", g.durationSec).put("size", g.size).put("suffix", g.suffix).put("type", g.contentType)
+                .put("created", g.createdSec).put("path", g.path))
+        }
+        val f = cacheFile(context, s.id)
+        val tmp = File(context.filesDir, f.name + ".tmp")
+        tmp.writeText(a.toString())
+        tmp.renameTo(f)
+        tracksCache = null
+        return a.length()
+    }
+
+    private var tracksCache: List<Track>? = null
+
+    /** Every server's songs as Drift tracks, from the saved lists (no network). */
+    @Synchronized
+    fun tracks(context: Context): List<Track> = tracksCache ?: servers(context).flatMap { s ->
+        runCatching {
+            val a = JSONArray(cacheFile(context, s.id).readText())
+            (0 until a.length()).map { i -> toTrack(s, a.getJSONObject(i)) }
+        }.getOrElse { emptyList() }
+    }.also { tracksCache = it }
+
+    private fun toTrack(s: Server, o: JSONObject): Track {
+        val songId = o.getString("id")
+        val key = "srv:${s.id}:$songId"
+        val title = Names.clean(o.optString("title"))
+        val artist = o.optString("artist")
+        val album = o.optString("album")
+        val folder = "☁ ${s.name}/"
+        val parts = SongLine.of(title, artist.ifEmpty { null }, album.ifEmpty { null }, folder, null)
+        val suffix = o.optString("suffix")
+        val fileName = o.optString("path").substringAfterLast('/').ifEmpty { if (suffix.isEmpty()) title else "$title.$suffix" }
+        return Track(
+            id = stableId(key),
+            title = title,
+            subtitle = parts.line,
+            search = "$title ${parts.line} $artist $album".lowercase(),
+            durationMs = o.optLong("dur") * 1000,
+            addedSec = o.optLong("created"),
+            uri = Uri.Builder().scheme(SCHEME).authority(s.id).appendPath(songId).build(),
+            folder = folder,
+            fileName = fileName,
+            sizeBytes = o.optLong("size"),
+            mime = o.optString("type", "audio/mpeg"),
+            key = key,
+            artist = artist,
+            album = album,
+            albumShown = parts.album,
+            folderShown = parts.folder,
+            underTitle = parts.underTitle,
+        )
+    }
+
+    /** A negative id that's the same every time for the same song (local MediaStore ids are positive). */
+    fun stableId(key: String): Long {
+        var h = 1125899906842597L
+        key.forEach { h = 31 * h + it.code }
+        return -1L - (h and 0x3FFF_FFFF_FFFF_FFFFL)
+    }
+
+    /** drift-remote://<server>/<song> → the real address with a fresh login (never stored anywhere). */
+    fun streamUrl(context: Context, uri: Uri): Uri {
+        val s = servers(context).firstOrNull { it.id == uri.authority } ?: throw IllegalStateException("Server removed")
+        val songId = uri.pathSegments.firstOrNull() ?: throw IllegalStateException("No song")
+        return Uri.parse(endpoint(context, s, "stream.view", listOf("id" to songId, "format" to "raw")).toString())
+    }
+}
+
+/** A song from a music server rather than this phone (#56). */
+val Track.isRemote: Boolean get() = key.startsWith("srv:")

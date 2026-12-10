@@ -119,6 +119,8 @@ class PlaybackService : MediaLibraryService() {
             arrayOf(MediaCodecAudioRenderer(this, MediaCodecSelector.DEFAULT, handler, audioListener, sink))
         }
         val exo = ExoPlayer.Builder(this, renderers)
+            // Phone songs as before; server songs through Drift's secure, cached path (#56).
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(Streams.factory(this)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
