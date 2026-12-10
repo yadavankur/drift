@@ -178,7 +178,11 @@ object Library {
             }
         }
         // Songs from music servers (#56), from their saved lists: no network needed.
-        out += runCatching { Remote.tracks(context) }.getOrElse { emptyList() }
+        // A server copy of a song that's already on this phone is hidden: same title and artist, same length (±2 s).
+        val here = out.groupBy { it.title.lowercase() + "|" + it.artist.lowercase() }
+        out += runCatching { Remote.tracks(context) }.getOrElse { emptyList() }.filter { r ->
+            here[r.title.lowercase() + "|" + r.artist.lowercase()].orEmpty().none { kotlin.math.abs(it.durationMs - r.durationMs) <= 2000 }
+        }
         return out.sortedBy { it.title.lowercase() }
     }
 

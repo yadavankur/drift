@@ -63,9 +63,9 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    Remote.put(context, s, secret)
-                    Remote.test(context, s)
-                    Remote.refresh(context, s)
+                    val signed = Remote.signIn(context, s, secret)
+                    Remote.test(context, signed)
+                    Remote.refresh(context, signed)
                 }
             }
             busy = null
@@ -160,7 +160,9 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                 list.forEach { s ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Text(s.name, color = TextHi, fontWeight = FontWeight.SemiBold)
-                        Text("${s.url} · ${s.user.ifEmpty { "API key" }}", color = Mist, style = MaterialTheme.typography.bodySmall)
+                        Text("${if (s.isJellyfin) "Jellyfin" else "Navidrome / Subsonic"} · ${s.user.ifEmpty { "API key" }}",
+                            color = Mist, style = MaterialTheme.typography.bodySmall)
+                        Text(s.url, color = Mist, style = MaterialTheme.typography.bodySmall)
                         Text("${counts(s)} songs" + if (s.pins.isNotEmpty()) " · trusted certificate" else "",
                             color = Mist, style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,6 +190,19 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                     }
                 }
                 if (list.isNotEmpty()) {
+                    var mobile by remember { mutableStateOf(Offline.mobileAllowed(context)) }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Stream on mobile data", color = TextHi)
+                            Text("Off: only songs already on the phone play away from Wi-Fi", color = Mist,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = mobile,
+                            onCheckedChange = { on -> mobile = on; Offline.setMobileAllowed(context, on) },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                        )
+                    }
                     // Hearted server songs downloaded on Wi-Fi, so they play with no signal.
                     var keep by remember { mutableStateOf(Offline.enabled(context)) }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
@@ -223,6 +238,7 @@ private fun AddServerDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("Home") }
+    var jellyfin by remember { mutableStateOf(false) }
     var url by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var useKey by remember { mutableStateOf(false) }
@@ -238,12 +254,16 @@ private fun AddServerDialog(
         title = { Text("Add a music server", color = TextHi) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { jellyfin = false }) { Text("Navidrome / Subsonic", color = if (!jellyfin) Coral else Mist) }
+                    TextButton(onClick = { jellyfin = true; useKey = false }) { Text("Jellyfin", color = if (jellyfin) Coral else Mist) }
+                }
                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, colors = colors,
                     modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(url, { url = it.take(300) }, label = { Text("Address (https://…)") }, singleLine = true,
                     colors = colors, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                if (!jellyfin) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     TextButton(onClick = { useKey = false }) { Text("Password", color = if (!useKey) Coral else Mist) }
                     Spacer(Modifier.width(4.dp))
                     TextButton(onClick = { useKey = true }) { Text("API key", color = if (useKey) Coral else Mist) }
@@ -258,7 +278,8 @@ private fun AddServerDialog(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Your password or key is encrypted on this phone, never shown again, and never included in backups.",
+                    if (jellyfin) "Your password is used once to sign in; Drift keeps only the sign-in token, encrypted, never in backups."
+                    else "Your password or key is encrypted on this phone, never shown again, and never included in backups.",
                     color = Mist, style = MaterialTheme.typography.bodySmall,
                 )
                 (problem ?: error)?.let { Text(it, color = Danger, modifier = Modifier.padding(top = 6.dp)) }
@@ -271,7 +292,8 @@ private fun AddServerDialog(
                 val base = runCatching { Subsonic.normaliseUrl(url) }.getOrElse { problem = it.message; null } ?: return@TextButton
                 if (secret.isBlank()) { problem = if (useKey) "Enter the API key" else "Enter the password"; return@TextButton }
                 if (!useKey && user.isBlank()) { problem = "Enter the username"; return@TextButton }
-                onAdd(Remote.Server(Remote.newId(), name.trim().ifEmpty { "Server" }, base, if (useKey) "" else user.trim(), useKey), secret)
+                onAdd(Remote.Server(Remote.newId(), name.trim().ifEmpty { "Server" }, base, if (useKey) "" else user.trim(), useKey,
+                    type = if (jellyfin) Remote.JELLYFIN else Remote.SUBSONIC), secret)
             }) { Text("Connect", color = Coral) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },

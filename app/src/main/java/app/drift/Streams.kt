@@ -39,7 +39,12 @@ object Streams {
             .setCache(cache(app))
             .setUpstreamDataSourceFactory(
                 ResolvingDataSource.Factory(OkHttpDataSource.Factory(Trust.client)) { spec ->
-                    spec.withUri(Remote.streamUrl(app, spec.uri))
+                    // Only reached when the song isn't cached: respect "stream on mobile data".
+                    if (!Offline.mobileAllowed(app) && !Offline.unmetered(app)) {
+                        throw java.io.IOException("Streaming on mobile data is off")
+                    }
+                    val (url, headers) = Remote.streamRequest(app, spec.uri)
+                    spec.withUri(url).withAdditionalHeaders(headers)
                 },
             )
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)

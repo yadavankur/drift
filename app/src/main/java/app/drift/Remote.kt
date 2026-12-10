@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -26,9 +28,18 @@ object Remote {
         val apiKey: Boolean,
         /** Confirmed self-signed certificate fingerprints, for trust on first use. */
         val pins: List<String> = emptyList(),
+        /** "subsonic" (Navidrome and friends) or "jellyfin". */
+        val type: String = SUBSONIC,
+        /** Jellyfin only: the signed-in user's id and this phone's device id (not secrets). */
+        val userId: String = "",
+        val deviceId: String = "",
     ) {
         val host: String get() = Uri.parse(url).host.orEmpty().lowercase()
+        val isJellyfin: Boolean get() = type == JELLYFIN
     }
+
+    const val SUBSONIC = "subsonic"
+    const val JELLYFIN = "jellyfin"
 
     const val SCHEME = "drift-remote"
     private const val FILE = "servers.json"
@@ -45,6 +56,7 @@ object Remote {
                 o.getString("id"), o.getString("name"), o.getString("url"), o.optString("user"),
                 o.optBoolean("apiKey"),
                 o.optJSONArray("pins")?.let { p -> (0 until p.length()).map { p.getString(it) } }.orEmpty(),
+                o.optString("type", SUBSONIC), o.optString("userId"), o.optString("deviceId"),
             )
         }
     }.getOrElse { emptyList() }.also { servers = it; syncPins(it) }
@@ -54,7 +66,8 @@ object Remote {
         val a = JSONArray()
         list.forEach { s ->
             a.put(JSONObject().put("id", s.id).put("name", s.name).put("url", s.url).put("user", s.user)
-                .put("apiKey", s.apiKey).put("pins", JSONArray(s.pins)))
+                .put("apiKey", s.apiKey).put("pins", JSONArray(s.pins))
+                .put("type", s.type).put("userId", s.userId).put("deviceId", s.deviceId))
         }
         val f = File(context.filesDir, FILE)
         val tmp = File(context.filesDir, "$FILE.tmp")
@@ -70,10 +83,32 @@ object Remote {
 
     fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(12)
 
-    /** Saves a server and its login (API key or password), replacing one with the same id. */
+    /** Saves a server and its login (API key, password or token), replacing one with the same id. */
     fun put(context: Context, s: Server, secret: String) {
         Secrets.put(context, "srv:${s.id}:secret", secret)
         save(context, servers(context).filter { it.id != s.id } + s)
+    }
+
+    /**
+     * Signs in and saves the server. Subsonic keeps the API key or password (its protocol needs it).
+     * Jellyfin swaps the password for a token straight away and keeps only the token.
+     */
+    fun signIn(context: Context, s: Server, secret: String): Server {
+        if (!s.isJellyfin) {
+            put(context, s, secret)
+            return s
+        }
+        val dev = s.deviceId.ifEmpty { newId() + newId() }
+        // Saved first (without a login) so a just-trusted certificate is already pinned for the sign-in call.
+        save(context, servers(context).filter { it.id != s.id } + s.copy(deviceId = dev))
+        val req = Request.Builder().url("${s.url}/Users/AuthenticateByName")
+            .header("Authorization", Jellyfin.authHeader(dev))
+            .post(Jellyfin.loginBody(s.user, secret).toRequestBody("application/json".toMediaType()))
+            .build()
+        val (userId, token) = Jellyfin.login(call(req))
+        val signed = s.copy(userId = userId, deviceId = dev)
+        put(context, signed, token)
+        return signed
     }
 
     /** Forgets a server: its login, its song list and its cached audio. */
@@ -102,8 +137,21 @@ object Remote {
     }
 
     /** GET with a size cap; returns the text. Never logs the URL (it carries the login). */
-    private fun get(url: HttpUrl): String {
-        Trust.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+    private fun get(url: HttpUrl): String = call(Request.Builder().url(url).build())
+
+    /** Jellyfin: GET with the token in a header. */
+    private fun jget(context: Context, s: Server, path: String, query: List<Pair<String, String>> = emptyList()): String {
+        val b = "${s.url}$path".toHttpUrl().newBuilder()
+        query.forEach { (k, v) -> b.addQueryParameter(k, v) }
+        return call(Request.Builder().url(b.build()).header("Authorization", jauth(context, s)).build())
+    }
+
+    private fun jauth(context: Context, s: Server): String =
+        Jellyfin.authHeader(s.deviceId, secret(context, s) ?: throw IllegalStateException("Sign in to ${s.name} again"))
+
+    private fun call(req: Request): String {
+        Trust.client.newCall(req).execute().use { r ->
+            if (r.code == 401) throw IllegalStateException("Wrong username or password (or the sign-in expired)")
             if (!r.isSuccessful) throw IllegalStateException("The server replied ${r.code}")
             val body = r.body ?: throw IllegalStateException("Empty reply")
             val src = body.source()
@@ -114,7 +162,7 @@ object Remote {
 
     /** Checks address and login. Throws with a friendly message (or a certificate error for trust on first use). */
     fun test(context: Context, s: Server) {
-        Subsonic.body(get(endpoint(context, s, "ping.view")))
+        if (s.isJellyfin) jget(context, s, "/System/Info") else Subsonic.body(get(endpoint(context, s, "ping.view")))
     }
 
     // ---------- Songs ----------
@@ -124,7 +172,15 @@ object Remote {
     /** Downloads the server's whole song list (in pages) and keeps it for offline use. Returns how many. */
     fun refresh(context: Context, s: Server): Int {
         val all = ArrayList<Subsonic.Song>()
-        for (page in 0 until Subsonic.MAX_PAGES) {
+        if (s.isJellyfin) for (page in 0 until Subsonic.MAX_PAGES) {
+            val (songs, total) = Jellyfin.songs(jget(context, s, "/Items", listOf(
+                "userId" to s.userId, "Recursive" to "true", "IncludeItemTypes" to "Audio",
+                "Fields" to "DateCreated,Path", "SortBy" to "SortName",
+                "StartIndex" to (page * Jellyfin.PAGE).toString(), "Limit" to Jellyfin.PAGE.toString(),
+            )))
+            all += songs
+            if (songs.isEmpty() || (page + 1) * Jellyfin.PAGE >= total) break
+        } else for (page in 0 until Subsonic.MAX_PAGES) {
             val songs = Subsonic.songs(get(endpoint(context, s, "search3.view", listOf(
                 "query" to "", "artistCount" to "0", "albumCount" to "0",
                 "songCount" to Subsonic.PAGE.toString(), "songOffset" to (page * Subsonic.PAGE).toString(),
@@ -181,8 +237,10 @@ object Remote {
         val (sid, cover) = covers[songId] ?: return null
         if (cover.isEmpty()) return null
         val s = servers(context).firstOrNull { it.id == sid } ?: return null
-        Trust.client.newCall(Request.Builder().url(endpoint(context, s, "getCoverArt.view", listOf("id" to cover, "size" to "600"))).build())
-            .execute().use { r ->
+        val req = if (s.isJellyfin) {
+            Request.Builder().url("${s.url}/Items/$cover/Images/Primary?maxWidth=600").header("Authorization", jauth(context, s)).build()
+        } else Request.Builder().url(endpoint(context, s, "getCoverArt.view", listOf("id" to cover, "size" to "600"))).build()
+        Trust.client.newCall(req).execute().use { r ->
                 if (r.code == 404) return null
                 if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
                 if (r.header("Content-Type")?.startsWith("image/") != true) return null
@@ -251,11 +309,18 @@ object Remote {
         return -1L - (h and 0x3FFF_FFFF_FFFF_FFFFL)
     }
 
-    /** drift-remote://<server>/<song> → the real address with a fresh login (never stored anywhere). */
-    fun streamUrl(context: Context, uri: Uri): Uri {
+    /**
+     * drift-remote://<server>/<song> → the real address plus headers, with a fresh login, made at
+     * the last moment and never stored. Jellyfin's token goes in a header, never the address.
+     */
+    fun streamRequest(context: Context, uri: Uri): Pair<Uri, Map<String, String>> {
         val s = servers(context).firstOrNull { it.id == uri.authority } ?: throw IllegalStateException("Server removed")
         val songId = uri.pathSegments.firstOrNull() ?: throw IllegalStateException("No song")
-        return Uri.parse(endpoint(context, s, "stream.view", listOf("id" to songId, "format" to "raw")).toString())
+        if (s.isJellyfin) {
+            val id = songId.filter { it.isLetterOrDigit() || it == '-' }
+            return Uri.parse("${s.url}/Audio/$id/stream?static=true") to mapOf("Authorization" to jauth(context, s))
+        }
+        return Uri.parse(endpoint(context, s, "stream.view", listOf("id" to songId, "format" to "raw")).toString()) to emptyMap()
     }
 }
 

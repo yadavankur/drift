@@ -19,6 +19,10 @@ object Offline {
     fun setEnabled(context: Context, on: Boolean) = prefs(context).edit().putBoolean("offline_favs", on).apply()
     private fun prefs(context: Context) = context.getSharedPreferences("drift", Context.MODE_PRIVATE)
 
+    /** Stream server songs over mobile data (on by default: the car needs it). */
+    fun mobileAllowed(context: Context) = prefs(context).getBoolean("stream_mobile", true)
+    fun setMobileAllowed(context: Context, on: Boolean) = prefs(context).edit().putBoolean("stream_mobile", on).apply()
+
     private fun dir(context: Context) = File(context.filesDir, "offline").apply { mkdirs() }
 
     private fun name(key: String) = key.replace(Regex("[^A-Za-z0-9_-]"), "_")
@@ -63,8 +67,9 @@ object Offline {
             if (used + t.sizeBytes > MAX_BYTES || !unmetered(context)) break
             val tmp = File(f.parentFile, f.name + ".part")
             val ok = runCatching {
-                val url = Remote.streamUrl(context, t.uri).toString()
-                Trust.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                val (url, headers) = Remote.streamRequest(context, t.uri)
+                val req = Request.Builder().url(url.toString()).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+                Trust.client.newCall(req).execute().use { r ->
                     if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
                     val type = r.header("Content-Type").orEmpty()
                     if (type.isNotEmpty() && !type.startsWith("audio/") && !type.startsWith("application/octet-stream")) {
