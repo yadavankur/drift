@@ -2,6 +2,7 @@ package app.drift
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
@@ -396,7 +397,11 @@ private object Outlines {
 /** Draws one shape centred at [c], [r] px across its radius, turned [deg] degrees. */
 internal fun DrawScope.shape(kind: ShapeKind, points: Int, c: Offset, r: Float, deg: Float, color: Color, glow: Boolean) {
     if (r <= 0.1f || color.alpha <= 0.01f) return
-    if (glow) drawCircle(color.copy(alpha = color.alpha * 0.25f), r * 1.9f, c)
+    if (glow) {
+        // A soft light that fades out, so it never reads as a button.
+        val g = r * 2.4f
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = color.alpha * 0.35f), Color.Transparent), c, g), g, c)
+    }
     when (kind) {
         ShapeKind.Circle -> drawCircle(color, r, c)
         ShapeKind.Ring -> drawCircle(color, r * 0.85f, c, style = Stroke(width = r * 0.3f))
@@ -423,7 +428,7 @@ internal fun DrawScope.drawBackLayer(d: Decor, accents: List<Color>, clock: Deco
     val t = clock.time
     d.corners?.let { c ->
         val s = c.style
-        val reach = px(110f)
+        val reach = px(90f)
         for (corner in c.where) {
             val ox = if (corner == Corner.TopLeft || corner == Corner.BottomLeft) 0f else size.width
             val oy = if (corner == Corner.TopLeft || corner == Corner.TopRight) 0f else size.height
@@ -447,7 +452,7 @@ internal fun DrawScope.drawBackLayer(d: Decor, accents: List<Color>, clock: Deco
             for (i in 0 until g.count) {
                 val k = i + if (top) 0 else 100
                 val x = size.width * (i + 0.5f) / g.count
-                val len = if (top) px(28f + 60f * rnd(k, 11)) else 0f
+                val len = if (top) px(18f + 46f * rnd(k, 11)) else 0f
                 val swing = if (g.sway) sin(t * 0.9f + i * 1.3f) * 6f else 0f
                 val r = px(s.sizeFor(k))
                 val col = s.colorFor(i, accents).let { it.copy(alpha = it.alpha * s.alphaFor(k)) }
