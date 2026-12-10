@@ -32,7 +32,7 @@ class MainActivity : FragmentActivity() {
         Timers.schedule(this) // shows and re-arms any wake-up
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
-            DriftTheme(SkinStore.shown()) {
+            DriftTheme(SkinStore.shown(), SkinStore.shownArt()) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     DriftApp(controllerState.value)
                     SkinHost()

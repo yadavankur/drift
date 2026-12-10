@@ -132,12 +132,10 @@ object Backup {
         SkinStore.files(context).forEach { it.delete() }
         for ((name, bytes) in entries) {
             val m = Regex("skins/p([0-2])\\.driftskin").matchEntire(name) ?: continue
-            val r = SkinFile.read(bytes)
-            if (r is SkinFile.Result.Ok) {
-                val f = SkinStore.file(context, m.groupValues[1].toInt())
-                f.parentFile?.mkdirs()
-                f.writeBytes(SkinFile.canonical(r.skin))
-            }
+            val p = runCatching { SkinStore.prepare(bytes).first }.getOrNull() ?: continue
+            val f = SkinStore.file(context, m.groupValues[1].toInt())
+            f.parentFile?.mkdirs()
+            f.writeBytes(SkinFile.canonical(p.skin, p.pngs))
         }
         entries["prefs.json"]?.let { raw ->
             val p = JSONObject(String(raw))

@@ -240,4 +240,92 @@ class SkinFileTest {
         assertEquals(MotionLevel.Full, r.skin.decor.motion)
         assertTrue(r.notes.size >= 6)
     }
+
+    // ---------- pictures ----------
+
+    private fun png(w: Int, h: Int): ByteArray {
+        val b = ByteArray(33)
+        val sig = intArrayOf(0x89, 'P'.code, 'N'.code, 'G'.code, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I'.code, 'H'.code, 'D'.code, 'R'.code)
+        sig.forEachIndexed { i, v -> b[i] = v.toByte() }
+        fun put32(o: Int, v: Int) { b[o] = (v ushr 24).toByte(); b[o + 1] = (v ushr 16).toByte(); b[o + 2] = (v ushr 8).toByte(); b[o + 3] = v.toByte() }
+        put32(16, w); put32(20, h)
+        return b
+    }
+
+    private fun jpeg(w: Int, h: Int): ByteArray {
+        val l = listOf(
+            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J'.code, 'F'.code, 'I'.code, 'F'.code, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+            0xFF, 0xC0, 0x00, 0x11, 0x08, h shr 8, h and 0xFF, w shr 8, w and 0xFF, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
+        )
+        return ByteArray(l.size) { l[it].toByte() }
+    }
+
+    @Test
+    fun pictureHeaders() {
+        assertEquals(Triple(PictureCheck.Kind.Png, 100, 50), PictureCheck.header(png(100, 50)))
+        assertEquals(Triple(PictureCheck.Kind.Jpeg, 640, 480), PictureCheck.header(jpeg(640, 480)))
+        assertEquals(null, PictureCheck.header("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ".toByteArray()))
+        assertEquals(null, PictureCheck.header("GIF89a..........".toByteArray()))
+        assertEquals(null, PictureCheck.header("<svg xmlns=...>".toByteArray()))
+        assertEquals(null, PictureCheck.problem(png(1024, 1024)))
+        assertTrue(PictureCheck.problem(png(100_000, 10))!!.contains("too big"))
+        assertEquals(null, PictureCheck.problem(png(4096, 4096)))
+        assertTrue(PictureCheck.problem(png(4000, 4500)) != null)
+        assertTrue(PictureCheck.problem(png(0, 10)) != null)
+    }
+
+    private val withFrame = """{"format":"drift-skin","version":1,"name":"P","images":{"frame":{"file":"f.png","blend":"screen","scale":9}}}"""
+
+    @Test
+    fun picturesComeFromTheZip() {
+        val r = ok(SkinFile.read(zip("skin.json" to withFrame.toByteArray(), "f.png" to png(800, 800))))
+        assertTrue(r.notes.toString(), r.notes.isEmpty())
+        val pic = r.skin.pictures[PictureSlot.Frame]!!
+        assertEquals(Blend.Screen, pic.blend)
+        assertEquals(1.6f, pic.scale)
+        assertTrue(r.files.containsKey("f.png"))
+        // The clean copy uses Drift's own names.
+        assertEquals("images/frame.png", r.skin.pictures.canonical()[PictureSlot.Frame]!!.file)
+    }
+
+    @Test
+    fun picturesNeedAZip() {
+        val r = ok(json(withFrame))
+        assertTrue(r.skin.pictures.isEmpty)
+        assertTrue(r.notes.any { it.contains("zip") })
+    }
+
+    @Test
+    fun badPicturesAreLeftOut() {
+        // Missing, a GIF pretending to be a PNG, too big, and an odd name: the skin still loads.
+        val j = """{"format":"drift-skin","version":1,"images":{
+            "frame":{"file":"missing.png"},
+            "top":{"file":"fake.png"},
+            "background":{"file":"huge.png"},
+            "corner":{"file":"../x.png"}}}"""
+        val r = ok(SkinFile.read(zip("skin.json" to j.toByteArray(), "fake.png" to "GIF89a..........".toByteArray(), "huge.png" to png(9000, 9000))))
+        assertTrue(r.skin.pictures.isEmpty)
+        assertEquals(4, r.notes.size)
+        assertTrue(r.files.isEmpty())
+    }
+
+    @Test
+    fun tooManyBigPicturesAreLeftOut() {
+        val j = """{"format":"drift-skin","version":1,"images":{
+            "background":{"file":"a.png"},"top":{"file":"b.png"},"bottom":{"file":"c.png"},"frame":{"file":"d.png"}}}"""
+        val big = png(4096, 4096) // 16 MP each; 40 MP in all
+        val r = ok(SkinFile.read(zip("skin.json" to j.toByteArray(), "a.png" to big, "b.png" to big, "c.png" to big, "d.png" to big)))
+        assertEquals(2, r.skin.pictures.slots.size)
+    }
+
+    @Test
+    fun sampleZipSkinIsClean() {
+        val files = File("../docs/skins").listFiles { f -> f.name.endsWith(".driftskin") }.orEmpty()
+        assertTrue(files.isNotEmpty())
+        for (f in files) {
+            val r = ok(SkinFile.read(f.readBytes()))
+            assertTrue("${f.name}: ${r.notes}", r.notes.isEmpty())
+            assertFalse(r.skin.pictures.isEmpty)
+        }
+    }
 }

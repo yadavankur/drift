@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.ImageBitmap
 import java.io.File
 
 /**
@@ -44,6 +45,9 @@ object SkinStore {
     val current = mutableStateOf(Skin.Base)
     /** A skin being tried out (not saved until Keep). */
     val preview = mutableStateOf<Skin?>(null)
+    private val currentArt = mutableStateOf<Map<String, ImageBitmap>>(emptyMap())
+    private val previewArt = mutableStateOf<Map<String, ImageBitmap>>(emptyMap())
+    private var previewPngs: Map<String, ByteArray> = emptyMap()
     /** A message to show once (a skin couldn't be loaded, or closed Drift). */
     val notice = mutableStateOf<String?>(null)
     /** Set by the listener sheet; [SkinHost] opens the file picker. */
@@ -70,6 +74,33 @@ object SkinStore {
     /** The shown skin: what's being tried, or the listener's own. */
     fun shown(): Skin = preview.value ?: current.value
 
+    /** The shown skin's decoded pictures. */
+    fun shownArt(): Map<String, ImageBitmap> = if (preview.value != null) previewArt.value else currentArt.value
+
+    /** Checks a skin file's bytes and decodes its pictures ([encode] re-saves them as Drift's own PNGs). */
+    fun prepare(bytes: ByteArray, encode: Boolean = true): Pair<PreparedSkin?, String?> =
+        when (val r = SkinFile.read(bytes)) {
+            is SkinFile.Result.Bad -> null to r.message
+            is SkinFile.Result.Ok -> try {
+                SkinArt.prepare(r, encode) to null
+            } catch (e: Throwable) {
+                null to "That skin's images couldn't be read"
+            }
+        }
+
+    /** Starts trying a skin: it shows everywhere until Keep or Undo. */
+    fun startPreview(p: PreparedSkin) {
+        previewArt.value = p.art
+        previewPngs = p.pngs
+        preview.value = p.skin
+    }
+
+    fun undo() {
+        preview.value = null
+        previewArt.value = emptyMap()
+        previewPngs = emptyMap()
+    }
+
     fun init(context: Context) {
         if (loaded) return
         loaded = true
@@ -92,26 +123,26 @@ object SkinStore {
     }
 
     fun reload(context: Context) {
-        preview.value = null
-        current.value = load(context, slot())
+        undo()
+        val p = load(context, slot())
+        currentArt.value = p?.art.orEmpty()
+        current.value = p?.skin ?: Skin.Base
     }
 
-    private fun load(context: Context, slot: Int): Skin {
+    /** The stored skin, checked again like any file (it could have been changed or damaged). */
+    private fun load(context: Context, slot: Int): PreparedSkin? {
         val f = file(context, slot)
-        if (!f.isFile) return Skin.Base
-        val r = try {
-            SkinFile.read(SafeZip.readCapped(f.inputStream(), SkinFile.LIMITS.maxInput))
+        if (!f.isFile) return null
+        val p = try {
+            prepare(SafeZip.readCapped(f.inputStream(), SkinFile.LIMITS.maxInput), encode = false).first
         } catch (e: Throwable) {
-            SkinFile.Result.Bad("")
+            null
         }
-        return when (r) {
-            is SkinFile.Result.Ok -> r.skin
-            is SkinFile.Result.Bad -> {
-                setAside(context, slot)
-                notice.value = "Your skin couldn't be loaded, so Drift is showing its own look."
-                Skin.Base
-            }
+        if (p == null) {
+            setAside(context, slot)
+            notice.value = "Your skin couldn't be loaded, so Drift is showing its own look."
         }
+        return p
     }
 
     /** Moves a skin that went wrong out of the way (kept, just in case, but never loaded). */
@@ -121,32 +152,36 @@ object SkinStore {
     }
 
     /** Reads and checks a picked file. Nothing is kept yet. */
-    fun check(context: Context, uri: Uri): SkinFile.Result {
+    fun check(context: Context, uri: Uri): Pair<PreparedSkin?, String?> {
         val bytes = context.contentResolver.openInputStream(uri)?.use { SafeZip.readCapped(it, SkinFile.LIMITS.maxInput) }
-            ?: return SkinFile.Result.Bad("Couldn't open that file")
-        return SkinFile.read(bytes)
+            ?: return null to "Couldn't open that file"
+        return prepare(bytes)
     }
 
     /** Keeps the skin being tried as this listener's skin, replacing the old one. */
     fun keep(context: Context) {
         val s = preview.value ?: return
-        preview.value = null
+        val art = previewArt.value
+        val pngs = previewPngs
+        undo()
         if (Profiles.isGuest()) return
         val f = file(context, slot())
         runCatching {
             f.parentFile?.mkdirs()
             val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeBytes(SkinFile.canonical(s))
+            tmp.writeBytes(SkinFile.canonical(s, pngs))
             if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            currentArt.value = art
             current.value = s
         }.onFailure { notice.value = "Couldn't save the skin: ${it.message}" }
     }
 
     /** Back to Drift's own look for this listener. */
     fun reset(context: Context) {
-        preview.value = null
+        undo()
         if (Profiles.isGuest()) return
         runCatching { file(context, slot()).delete() }
+        currentArt.value = emptyMap()
         current.value = Skin.Base
     }
 
@@ -159,6 +194,13 @@ object SkinStore {
         } else if (prefs.contains(GUARD)) {
             prefs.edit().remove(GUARD).apply()
         }
+    }
+
+    /** The listener's skin as a file to share: Drift's stored clean copy (with pictures), or Drift's own look. */
+    fun currentFileBytes(context: Context): ByteArray {
+        val f = file(context, slot())
+        if (current.value != Skin.Base && f.isFile) return f.readBytes()
+        return SkinFile.canonical(current.value)
     }
 
     /** A file name for saving the current skin: letters, digits, spaces, "." "_" "-" only. */
@@ -176,25 +218,26 @@ object SkinStore {
 fun SkinHost() {
     val context = LocalContext.current
     var problem by remember { mutableStateOf<String?>(null) }
-    var noted by remember { mutableStateOf<SkinFile.Result.Ok?>(null) }
+    var noted by remember { mutableStateOf<PreparedSkin?>(null) }
 
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val r = try {
+            val (p, why) = try {
                 SkinStore.check(context, uri)
             } catch (e: Throwable) {
-                SkinFile.Result.Bad(e.message ?: "Couldn't read that file")
+                null to (e.message ?: "Couldn't read that file")
             }
-            when (r) {
-                is SkinFile.Result.Bad -> problem = r.message
-                is SkinFile.Result.Ok -> if (r.notes.isEmpty()) SkinStore.preview.value = r.skin else noted = r
+            when {
+                p == null -> problem = why ?: "That file can't be used as a skin"
+                p.notes.isEmpty() -> SkinStore.startPreview(p)
+                else -> noted = p
             }
         }
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             runCatching {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(SkinFile.canonical(SkinStore.current.value)) }
+                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(SkinStore.currentFileBytes(context)) }
             }.onFailure { problem = "Couldn't save the skin: ${it.message}" }
         }
     }
@@ -239,7 +282,7 @@ fun SkinHost() {
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { SkinStore.preview.value = r.skin; noted = null }) {
+                    TextButton(onClick = { SkinStore.startPreview(r); noted = null }) {
                         Text("Try it", color = Coral, fontWeight = FontWeight.Bold)
                     }
                 },
@@ -274,7 +317,7 @@ fun SkinHost() {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { SkinStore.preview.value = null }) { Text("Undo", color = Mist) }
+                    TextButton(onClick = { SkinStore.undo() }) { Text("Undo", color = Mist) }
                     TextButton(onClick = { SkinStore.keep(context) }) { Text("Keep", color = Coral, fontWeight = FontWeight.Bold) }
                 }
             }
