@@ -37,6 +37,8 @@ import kotlinx.coroutines.withContext
 import java.security.cert.X509Certificate
 import java.text.DateFormat
 
+private val Danger = androidx.compose.ui.graphics.Color(0xFFFF6B6B)
+
 /**
  * Music servers (#56): add a Navidrome / Subsonic server, check it, trust a self-signed certificate
  * after you've seen its fingerprint, refresh or remove it. Shared by every listener; Guest never sees it.
