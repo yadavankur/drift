@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -160,7 +163,7 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                 list.forEach { s ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Text(s.name, color = TextHi, fontWeight = FontWeight.SemiBold)
-                        Text("${if (s.isJellyfin) "Jellyfin" else "Navidrome / Subsonic"} · ${s.user.ifEmpty { "API key" }}",
+                        Text("${when (s.type) { Remote.JELLYFIN -> "Jellyfin"; Remote.DRIFT -> "Drift phone"; else -> "Navidrome / Subsonic" }} · ${s.user.ifEmpty { if (s.type == Remote.DRIFT) "paired" else "API key" }}",
                             color = Mist, style = MaterialTheme.typography.bodySmall)
                         Text(s.url, color = Mist, style = MaterialTheme.typography.bodySmall)
                         Text("${counts(s)} songs" + if (s.pins.isNotEmpty()) " · trusted certificate" else "",
@@ -238,7 +241,17 @@ private fun AddServerDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("Home") }
-    var jellyfin by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf(Remote.SUBSONIC) }
+    val jellyfin = kind == Remote.JELLYFIN
+    val phone = kind == Remote.DRIFT
+    // Drift phones sharing on this Wi-Fi (#60), found automatically.
+    val found = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, String>>() }
+    val ctx = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(phone) {
+        if (!phone) return@DisposableEffect onDispose { }
+        val stop = PhoneFinder.start(ctx) { name, url -> if (found.none { it.second == url }) found.add(name to url) }
+        onDispose { stop() }
+    }
     var url by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var useKey by remember { mutableStateOf(false) }
@@ -254,31 +267,43 @@ private fun AddServerDialog(
         title = { Text("Add a music server", color = TextHi) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { jellyfin = false }) { Text("Navidrome / Subsonic", color = if (!jellyfin) Coral else Mist) }
-                    TextButton(onClick = { jellyfin = true; useKey = false }) { Text("Jellyfin", color = if (jellyfin) Coral else Mist) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    TextButton(onClick = { kind = Remote.SUBSONIC }) { Text("Navidrome", color = if (kind == Remote.SUBSONIC) Coral else Mist) }
+                    TextButton(onClick = { kind = Remote.JELLYFIN; useKey = false }) { Text("Jellyfin", color = if (jellyfin) Coral else Mist) }
+                    TextButton(onClick = { kind = Remote.DRIFT; name = "Drift phone" }) { Text("Drift phone", color = if (phone) Coral else Mist) }
+                }
+                if (phone) {
+                    Text(
+                        if (found.isEmpty()) "Looking for phones sharing on this Wi-Fi… (start Share on Wi-Fi on the other phone)"
+                        else "Found on this Wi-Fi:",
+                        color = Mist, style = MaterialTheme.typography.bodySmall,
+                    )
+                    found.forEach { (n, u) ->
+                        TextButton(onClick = { name = n.take(40); url = u }) { Text("📱 $n", color = Foam) }
+                    }
                 }
                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, colors = colors,
                     modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(url, { url = it.take(300) }, label = { Text("Address (https://…)") }, singleLine = true,
                     colors = colors, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                if (!jellyfin) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                if (!jellyfin && !phone) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     TextButton(onClick = { useKey = false }) { Text("Password", color = if (!useKey) Coral else Mist) }
                     Spacer(Modifier.width(4.dp))
                     TextButton(onClick = { useKey = true }) { Text("API key", color = if (useKey) Coral else Mist) }
                 }
-                if (!useKey) {
+                if (!useKey && !phone) {
                     OutlinedTextField(user, { user = it.take(100) }, label = { Text("Username") }, singleLine = true,
                         colors = colors, modifier = Modifier.fillMaxWidth())
                 }
-                OutlinedTextField(secret, { secret = it.take(500) }, label = { Text(if (useKey) "API key" else "Password") },
+                OutlinedTextField(secret, { secret = it.take(500) }, label = { Text(if (phone) "Code shown on the other phone" else if (useKey) "API key" else "Password") },
                     singleLine = true, colors = colors, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (jellyfin) "Your password is used once to sign in; Drift keeps only the sign-in token, encrypted, never in backups."
+                    if (phone) "The code is used once to pair; Drift keeps only the key the other phone gives back, encrypted."
+                    else if (jellyfin) "Your password is used once to sign in; Drift keeps only the sign-in token, encrypted, never in backups."
                     else "Your password or key is encrypted on this phone, never shown again, and never included in backups.",
                     color = Mist, style = MaterialTheme.typography.bodySmall,
                 )
@@ -290,10 +315,10 @@ private fun AddServerDialog(
             TextButton(enabled = busy == null, onClick = {
                 problem = null
                 val base = runCatching { Subsonic.normaliseUrl(url) }.getOrElse { problem = it.message; null } ?: return@TextButton
-                if (secret.isBlank()) { problem = if (useKey) "Enter the API key" else "Enter the password"; return@TextButton }
-                if (!useKey && user.isBlank()) { problem = "Enter the username"; return@TextButton }
-                onAdd(Remote.Server(Remote.newId(), name.trim().ifEmpty { "Server" }, base, if (useKey) "" else user.trim(), useKey,
-                    type = if (jellyfin) Remote.JELLYFIN else Remote.SUBSONIC), secret)
+                if (secret.isBlank()) { problem = if (phone) "Enter the code" else if (useKey) "Enter the API key" else "Enter the password"; return@TextButton }
+                if (!useKey && !phone && user.isBlank()) { problem = "Enter the username"; return@TextButton }
+                onAdd(Remote.Server(Remote.newId(), name.trim().ifEmpty { "Server" }, base, if (useKey || phone) "" else user.trim(),
+                    useKey || phone, type = kind), secret)
             }) { Text("Connect", color = Coral) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
@@ -329,12 +354,26 @@ fun ShareDialog(onDismiss: () -> Unit) {
                         }
                     }
                 } else {
-                    Text("Open this in a browser on the same Wi-Fi:", color = Mist)
-                    Text(st.url, color = Amber, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                    val qr = remember(st.url) { qrBitmap(st.url) }
+                    Text("Scan with a camera, or open in a browser on the same Wi-Fi. Another Drift finds this phone under Music servers → Drift phone.",
+                        color = Mist, style = MaterialTheme.typography.bodySmall)
+                    qr?.let {
+                        androidx.compose.foundation.Image(it, contentDescription = "QR code of the address",
+                            modifier = Modifier.padding(vertical = 8.dp).size(200.dp).align(Alignment.CenterHorizontally))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(st.url, color = Amber, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f))
+                        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(st.url)) }) { Text("Copy", color = Foam) }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text("Code", color = Mist)
-                    Text(st.code.chunked(3).joinToString(" "), color = TextHi, fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.displaySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(st.code.chunked(3).joinToString(" "), color = TextHi, fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(st.code)) }) { Text("Copy", color = Foam) }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text("Stops at ${DateFormat.getTimeInstance(DateFormat.SHORT).format(java.util.Date(st.until))}",
                         color = Mist)
@@ -342,6 +381,10 @@ fun ShareDialog(onDismiss: () -> Unit) {
                     Text("Certificate fingerprint (to check in the browser if you like)", color = Mist,
                         style = MaterialTheme.typography.labelSmall)
                     Text(st.fingerprint, color = Mist, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+                val paired = remember { mutableStateOf(ShareServer.pairedCount(context)) }
+                if (paired.value > 0) TextButton(onClick = { ShareServer.forgetPaired(context); paired.value = 0 }) {
+                    Text("Forget paired Drift phones (${paired.value})", color = Mist)
                 }
                 problem?.let { Text(it, color = Danger, modifier = Modifier.padding(top = 6.dp)) }
             }
@@ -355,3 +398,13 @@ fun ShareDialog(onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = Mist) } },
     )
 }
+
+
+/** A QR code for [text], as an image (black on white, so any camera reads it). */
+private fun qrBitmap(text: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 400, 400,
+        mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
+    val bmp = android.graphics.Bitmap.createBitmap(m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888)
+    for (y in 0 until m.height) for (x in 0 until m.width) bmp.setPixel(x, y, if (m[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    bmp.asImageBitmap()
+}.getOrNull()

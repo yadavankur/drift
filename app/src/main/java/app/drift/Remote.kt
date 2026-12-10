@@ -40,6 +40,8 @@ object Remote {
 
     const val SUBSONIC = "subsonic"
     const val JELLYFIN = "jellyfin"
+    /** Another phone running Drift's Share on Wi-Fi (#60): Subsonic API, paired with its code. */
+    const val DRIFT = "drift"
 
     const val SCHEME = "drift-remote"
     private const val FILE = "servers.json"
@@ -94,6 +96,26 @@ object Remote {
      * Jellyfin swaps the password for a token straight away and keeps only the token.
      */
     fun signIn(context: Context, s: Server, secret: String): Server {
+        if (s.type == DRIFT) {
+            // Saved first so a just-trusted certificate is pinned; then swap the code for a long key.
+            save(context, servers(context).filter { it.id != s.id } + s)
+            val req = Request.Builder().url("${s.url}/pair")
+                .post("code=${secret.filter { it.isDigit() }.take(6)}".toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+                .build()
+            val key = Trust.client.newCall(req).execute().use { r ->
+                when {
+                    r.code == 401 -> throw IllegalStateException("Wrong code")
+                    r.code == 429 -> throw IllegalStateException("Too many wrong codes: wait 5 minutes")
+                    !r.isSuccessful -> throw IllegalStateException("The phone replied ${r.code}")
+                }
+                JSONObject(r.body!!.source().also { if (it.request(4097)) throw IllegalStateException("Odd reply") }.readUtf8())
+                    .optString("key").filter { it.isLetterOrDigit() }
+            }
+            if (key.length != 64) throw IllegalStateException("The phone didn't pair")
+            val paired = s.copy(apiKey = true, user = "")
+            put(context, paired, key)
+            return paired
+        }
         if (!s.isJellyfin) {
             put(context, s, secret)
             return s

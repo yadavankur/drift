@@ -4,12 +4,14 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="secrets.bin" />
+        <exclude domain="file" path="share_clients.bin" />
         <exclude domain="file" path="secrets.bin.tmp" />
         <exclude domain="file" path="stream-cache/" />
         <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="secrets.bin" />
+        <exclude domain="file" path="share_clients.bin" />
         <exclude domain="file" path="secrets.bin.tmp" />
         <exclude domain="file" path="stream-cache/" />
     </device-transfer>
