@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.44", listOf("📶 Sharing on Wi-Fi has a clearer notification: its own icon, address, code, who's listening, when it stops, and Stop", "☁ Songs streamed from a music server say so on the lock screen, notification and car")),
         Release("0.43", listOf("🎃 Seasonal looks now use emoji: diyas, lanterns, pumpkins, mooncakes…", "🚗 In the car, Drift's own cover tiles carry the season's emoji (real covers stay as they are)", "Skin files can use emoji shapes and an \"emblem\"")),
         Release("0.42", listOf("🎉 Seasonal looks: small decorations for Christmas, New Year, Halloween, Easter, Diwali, Holi, Eid, Lunar New Year and Mid-Autumn", "Each listener can switch them off; your own skin always wins", "Dates are worked out on the phone, no internet needed")),
         Release("0.41", listOf("Drift to Drift: add a sharing phone under Music servers → Drift phone", "Share window: QR code and Copy buttons", "Sharing phones are found on the Wi-Fi automatically")),

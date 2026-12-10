@@ -59,6 +59,8 @@ object ShareServer {
     private val sessions = ConcurrentHashMap<String, Long>()
     private val failures = ConcurrentHashMap<String, Pair<Int, Long>>()
     private val totalFailures = AtomicInteger(0)
+    /** Signed-in devices (by address) and when each last fetched something, for the notification (#63). */
+    private val seen = ConcurrentHashMap<String, Long>()
     private lateinit var app: Context
     private var code = ""
 
@@ -135,7 +137,7 @@ object ShareServer {
         val s = sock ?: return "Couldn't open a port"
         s.enabledProtocols = s.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
         server = s
-        sessions.clear(); failures.clear(); totalFailures.set(0)
+        sessions.clear(); failures.clear(); totalFailures.set(0); seen.clear()
         code = (100000 + SecureRandom().nextInt(900000)).toString()
         if (pool.isShutdown) pool = Executors.newCachedThreadPool()
         state.value = State("https://${ip.hostAddress}:$port", code, System.currentTimeMillis() + minutes * 60_000L, fp)
@@ -150,6 +152,7 @@ object ShareServer {
         runCatching { server?.close() }
         server = null
         sessions.clear()
+        seen.clear()
         code = ""
         state.value = null
     }
@@ -160,7 +163,11 @@ object ShareServer {
             if (!localClient(c.inetAddress) || active.get() >= MAX_CLIENTS) { runCatching { c.close() }; continue }
             active.incrementAndGet()
             pool.execute {
-                try { c.use { handle(it) } } catch (_: Exception) { } finally { active.decrementAndGet() }
+                try { c.use { handle(it) } } catch (_: Exception) { } finally {
+                    active.decrementAndGet()
+                    // A long song download just ended: that device was still listening.
+                    runCatching { c.inetAddress?.hostAddress?.let { ip -> if (seen.containsKey(ip)) seen[ip] = System.currentTimeMillis() } }
+                }
             }
         }
     }
@@ -223,6 +230,19 @@ object ShareServer {
         o.write(head(code, type, body.size.toLong(), extra)); o.write(body); o.flush()
     }
 
+    private fun mark(c: Socket) {
+        c.inetAddress?.hostAddress?.let { seen[it] = System.currentTimeMillis() }
+    }
+
+    /** Devices that signed in and fetched songs or the library in the last few minutes. */
+    fun listeners(): Int {
+        val since = System.currentTimeMillis() - LISTENING_MS
+        seen.entries.removeIf { it.value < since }
+        return seen.size
+    }
+
+    private const val LISTENING_MS = 5 * 60_000L
+
     private fun session(r: Req): Boolean {
         val tok = r.headers["cookie"].orEmpty().split(";").map { it.trim() }
             .firstOrNull { it.startsWith("drift=") }?.substringAfter("=") ?: return false
@@ -242,13 +262,13 @@ object ShareServer {
             path == "/login" && r.method == "POST" -> login(c, o, r)
             // Drift to Drift (#60): pair once with the code, then the Subsonic API with the key it gives.
             path == "/pair" && r.method == "POST" -> pair(c, o, r)
-            path.startsWith("/rest/") -> subsonic(o, r, path.removePrefix("/rest/").removeSuffix(".view"))
+            path.startsWith("/rest/") -> subsonic(o, r, path.removePrefix("/rest/").removeSuffix(".view"), c)
             path == "/" -> send(o, 200, "text/html; charset=utf-8",
                 (if (session(r)) ShareWeb.APP else ShareWeb.LOGIN).toByteArray())
             !session(r) -> send(o, 401, "text/plain", "Sign in first".toByteArray())
             r.method != "GET" && r.method != "HEAD" -> send(o, 405, "text/plain", ByteArray(0))
-            path == "/api/library" -> send(o, 200, "application/json", library().toByteArray())
-            path.startsWith("/s/") -> song(o, r, path.removePrefix("/s/"))
+            path == "/api/library" -> { mark(c); send(o, 200, "application/json", library().toByteArray()) }
+            path.startsWith("/s/") -> { mark(c); song(o, r, path.removePrefix("/s/")) }
             path.startsWith("/a/") -> art(o, path.removePrefix("/a/"))
             else -> send(o, 404, "text/plain", ByteArray(0))
         }
@@ -405,10 +425,11 @@ object ShareServer {
     }
 
     /** Just enough of the Subsonic API for Drift (and other Subsonic apps): ping, search3, stream, getCoverArt. */
-    private fun subsonic(o: OutputStream, r: Req, method: String) {
+    private fun subsonic(o: OutputStream, r: Req, method: String, c: Socket) {
         val q = query(r)
         val key = q["apiKey"].orEmpty()
         if (key.length != 64 || sha(key) !in clients()) return failed(o, 44, "Pair with the code first")
+        if (method == "stream" || method == "download" || method == "search3") mark(c)
         when (method) {
             "ping" -> ok(o)
             "search3" -> {

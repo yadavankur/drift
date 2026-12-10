@@ -97,6 +97,12 @@ fun Track.carSubtitle(): String = subtitle
 
 val Track.art: Uri get() = ArtProvider.uriForTrack(this)
 
+/**
+ * The line under the title on the lock screen, media notification and car (#63): a server song
+ * starts with "☁ <server>" so it's always clear when Drift is streaming. Phone songs are unchanged.
+ */
+fun Track.playerLine(): String = if (isRemote) Notices.serverLine(carSubtitle(), folder) else carSubtitle()
+
 fun Track.toMediaItem(): MediaItem =
     MediaItem.Builder()
         .setMediaId(id.toString())
@@ -104,7 +110,7 @@ fun Track.toMediaItem(): MediaItem =
         .setMediaMetadata(
             // ☰ after the title when the song is in any of your lists (#55): which ones doesn't matter here.
             MediaMetadata.Builder().setTitle(if (PlaylistStore.peek()?.playlistNamesFor(key)?.isNotEmpty() == true) "$title  ☰" else title)
-                .setArtist(carSubtitle())
+                .setArtist(playerLine())
                 .setArtworkUri(ArtProvider.uriForPlayer(this))
                 .setExtras(Bundle().apply { putString("key", key) })
                 .build()
