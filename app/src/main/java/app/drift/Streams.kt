@@ -43,7 +43,7 @@ object Streams {
                 },
             )
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        return DataSource.Factory { Routing(local.createDataSource(), remote.createDataSource()) }
+        return DataSource.Factory { Routing(app, local.createDataSource(), remote.createDataSource()) }
     }
 
     /** Forgets a removed server's cached audio. */
@@ -55,7 +55,7 @@ object Streams {
     }
 
     /** Picks the phone or the server path per song. */
-    private class Routing(private val local: DataSource, private val remote: DataSource) : DataSource {
+    private class Routing(private val context: Context, private val local: DataSource, private val remote: DataSource) : DataSource {
         private var current: DataSource? = null
 
         override fun addTransferListener(transferListener: TransferListener) {
@@ -64,9 +64,17 @@ object Streams {
         }
 
         override fun open(dataSpec: DataSpec): Long {
-            val ds = if (dataSpec.uri.scheme == Remote.SCHEME) remote else local
-            current = ds
-            return ds.open(dataSpec)
+            if (dataSpec.uri.scheme == Remote.SCHEME) {
+                // A hearted server song kept on the phone: play that copy, no network at all.
+                Offline.fileForUri(context, dataSpec.uri)?.let { f ->
+                    current = local
+                    return local.open(dataSpec.buildUpon().setUri(Uri.fromFile(f)).build())
+                }
+                current = remote
+                return remote.open(dataSpec)
+            }
+            current = local
+            return local.open(dataSpec)
         }
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int = current!!.read(buffer, offset, length)

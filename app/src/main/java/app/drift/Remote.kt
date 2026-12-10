@@ -81,8 +81,11 @@ object Remote {
         Secrets.removeAll(context, "srv:$id:")
         cacheFile(context, id).delete()
         Streams.wipe(context, id)
+        Offline.wipe(context, id)
         save(context, servers(context).filter { it.id != id })
         tracksCache = null
+        Catalog.invalidate()
+        version.intValue++
     }
 
     private fun secret(context: Context, s: Server): String? = Secrets.get(context, "srv:${s.id}:secret")
@@ -133,26 +136,82 @@ object Remote {
         all.distinctBy { it.id }.forEach { g ->
             a.put(JSONObject().put("id", g.id).put("title", g.title).put("artist", g.artist).put("album", g.album)
                 .put("dur", g.durationSec).put("size", g.size).put("suffix", g.suffix).put("type", g.contentType)
-                .put("created", g.createdSec).put("path", g.path))
+                .put("created", g.createdSec).put("path", g.path).put("cover", g.coverArt))
         }
         val f = cacheFile(context, s.id)
         val tmp = File(context.filesDir, f.name + ".tmp")
         tmp.writeText(a.toString())
         tmp.renameTo(f)
         tracksCache = null
+        context.getSharedPreferences("drift", Context.MODE_PRIVATE).edit()
+            .putLong("srv_refreshed_${s.id}", System.currentTimeMillis()).apply()
+        Catalog.invalidate()
+        version.intValue++
         return a.length()
+    }
+
+    /** Bumps whenever a server's song list changes, so the library reloads. */
+    val version = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** Refreshes song lists older than a day, on Wi-Fi only, then updates the offline copies. Call off the main thread. */
+    fun autoRefresh(context: Context) {
+        if (servers(context).isEmpty()) return
+        if (Offline.unmetered(context)) {
+            val p = context.getSharedPreferences("drift", Context.MODE_PRIVATE)
+            servers(context).forEach { s ->
+                if (System.currentTimeMillis() - p.getLong("srv_refreshed_${s.id}", 0L) > 24 * 3600_000L) {
+                    runCatching { refresh(context, s) }
+                }
+            }
+        }
+        runCatching { Offline.sync(context) }
+    }
+
+    // ---------- Cover art ----------
+
+    /** Song id → (server, cover id), for [cover]. */
+    private var covers: Map<Long, Pair<String, String>> = emptyMap()
+
+    /**
+     * The cover for a server song: bytes, or null when the server has none. Throws on a network
+     * problem (so the caller can try again later rather than remember "no cover").
+     */
+    fun cover(context: Context, songId: Long): ByteArray? {
+        tracks(context)
+        val (sid, cover) = covers[songId] ?: return null
+        if (cover.isEmpty()) return null
+        val s = servers(context).firstOrNull { it.id == sid } ?: return null
+        Trust.client.newCall(Request.Builder().url(endpoint(context, s, "getCoverArt.view", listOf("id" to cover, "size" to "600"))).build())
+            .execute().use { r ->
+                if (r.code == 404) return null
+                if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
+                if (r.header("Content-Type")?.startsWith("image/") != true) return null
+                val src = r.body!!.source()
+                if (src.request(5L * 1024 * 1024 + 1)) return null // too big to be a cover
+                return src.readByteArray()
+            }
     }
 
     private var tracksCache: List<Track>? = null
 
     /** Every server's songs as Drift tracks, from the saved lists (no network). */
     @Synchronized
-    fun tracks(context: Context): List<Track> = tracksCache ?: servers(context).flatMap { s ->
-        runCatching {
-            val a = JSONArray(cacheFile(context, s.id).readText())
-            (0 until a.length()).map { i -> toTrack(s, a.getJSONObject(i)) }
-        }.getOrElse { emptyList() }
-    }.also { tracksCache = it }
+    fun tracks(context: Context): List<Track> {
+        tracksCache?.let { return it }
+        val cov = HashMap<Long, Pair<String, String>>()
+        val list = servers(context).flatMap { s ->
+            runCatching {
+                val a = JSONArray(cacheFile(context, s.id).readText())
+                (0 until a.length()).map { i ->
+                    val o = a.getJSONObject(i)
+                    toTrack(s, o).also { t -> cov[t.id] = s.id to o.optString("cover") }
+                }
+            }.getOrElse { emptyList() }
+        }
+        covers = cov
+        tracksCache = list
+        return list
+    }
 
     private fun toTrack(s: Server, o: JSONObject): Track {
         val songId = o.getString("id")

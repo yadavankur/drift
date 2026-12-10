@@ -137,11 +137,12 @@ object WaveStore {
 
     private fun analyse(context: Context, t: Track): Wave? {
         // Server songs aren't downloaded whole just to measure them (#56): plain fades for those.
-        if (t.isRemote) return null.also { problems[t.key] = "streamed from a server (not measured)" }
+        val kept = if (t.isRemote) Offline.fileForUri(context, t.uri) else null
+        if (t.isRemote && kept == null) return null.also { problems[t.key] = "streamed from a server (measured once it's kept offline)" }
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            ex.setDataSource(context, t.uri, null)
+            if (kept != null) ex.setDataSource(kept.path) else ex.setDataSource(context, t.uri, null)
             val ti = (0 until ex.trackCount).firstOrNull {
                 ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: return null.also { problems[t.key] = "no audio track found" }

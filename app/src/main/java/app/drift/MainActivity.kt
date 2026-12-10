@@ -28,6 +28,9 @@ class MainActivity : FragmentActivity() {
         Backup.checkFresh(this) // before anything creates Drift's files
         LastQueue.init(this)
         Timers.schedule(this) // shows and re-arms any wake-up
+        // Music servers (#56): refresh song lists (daily, Wi-Fi) and the offline ♥ copies, in the background.
+        val app = applicationContext
+        Thread { runCatching { Remote.autoRefresh(app) } }.start()
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
             DriftTheme {

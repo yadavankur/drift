@@ -147,6 +147,22 @@ class PlaybackService : MediaLibraryService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) = saveLast()
         })
         exoRef = exo
+        // A server song that can't play (no signal, not kept offline): quietly go to the next one (#56).
+        var failures = 0
+        exo.addListener(object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val remote = (exo.currentMediaItem?.mediaId?.toLongOrNull() ?: 0L) < 0
+                if (remote && failures < 8 && exo.hasNextMediaItem()) {
+                    failures++
+                    exo.seekToNextMediaItem()
+                    exo.prepare()
+                    exo.play()
+                }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) failures = 0
+            }
+        })
         exo.addListener(object : Player.Listener {
             // Sleep timer set to "after this song": stop when the next one starts.
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {

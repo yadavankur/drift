@@ -28,6 +28,7 @@ object Subsonic {
         val contentType: String,
         val createdSec: Long,
         val path: String,
+        val coverArt: String = "",
     )
 
     /**
@@ -109,6 +110,7 @@ object Subsonic {
                 contentType = clean(o.optString("contentType"), 60).takeIf { it.startsWith("audio/") } ?: "audio/mpeg",
                 createdSec = isoSeconds(o.optString("created")),
                 path = clean(o.optString("path"), 400),
+                coverArt = clean(o.optString("coverArt"), 100),
             )
         }
     }

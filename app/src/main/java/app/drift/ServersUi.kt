@@ -74,6 +74,7 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                 message = "${s.name}: $n songs"
                 adding = false
                 onChanged()
+                launch(Dispatchers.IO) { runCatching { Offline.sync(context) } }
             }.onFailure { e ->
                 if (Trust.isUntrustedCert(e)) {
                     val port = Uri.parse(s.url).port.takeIf { it > 0 } ?: 443
@@ -169,7 +170,10 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                                     val r = withContext(Dispatchers.IO) { runCatching { Remote.refresh(context, s) } }
                                     busy = null
                                     message = r.fold({ "${s.name}: $it songs" }, { it.message ?: "Couldn't refresh" })
-                                    if (r.isSuccess) onChanged()
+                                    if (r.isSuccess) {
+                                        onChanged()
+                                        launch(Dispatchers.IO) { runCatching { Offline.sync(context) } }
+                                    }
                                 }
                             }) { Text("Refresh", color = Foam) }
                             TextButton(enabled = busy == null, onClick = {
@@ -181,6 +185,25 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                                 }
                             }) { Text("Remove", color = Danger) }
                         }
+                    }
+                }
+                if (list.isNotEmpty()) {
+                    // Hearted server songs downloaded on Wi-Fi, so they play with no signal.
+                    var keep by remember { mutableStateOf(Offline.enabled(context)) }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Keep ♥ songs offline", color = TextHi)
+                            Text("Downloads on Wi-Fi only, up to 4 GB", color = Mist, style = MaterialTheme.typography.bodySmall)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = keep,
+                            onCheckedChange = { on ->
+                                keep = on
+                                Offline.setEnabled(context, on)
+                                scope.launch(Dispatchers.IO) { runCatching { Offline.sync(context) } }
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                        )
                     }
                 }
                 busy?.let { Text(it, color = Amber) }

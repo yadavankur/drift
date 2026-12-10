@@ -82,7 +82,11 @@ class ArtProvider : ContentProvider() {
         if (f.exists()) return f
         val none = File(dir, "e_$id.none")
         if (none.exists()) return null
-        val bmp = extract(ctx, id)
+        val bmp = if (id < 0) {
+            // A server song (#56): its cover comes from the server. A network failure isn't remembered.
+            val bytes = try { Remote.cover(ctx, id) } catch (e: Exception) { return null }
+            bytes?.let { decodeBounded(it) }
+        } else extract(ctx, id)
         if (bmp == null) {
             none.createNewFile()
             return null
@@ -93,6 +97,15 @@ class ArtProvider : ContentProvider() {
 
     private fun trackArt(ctx: Context, dir: File, id: Long?, title: String): File =
         id?.let { embeddedFile(ctx, dir, it) } ?: tile(dir, title)
+
+    private fun decodeBounded(bytes: ByteArray): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 8000 || bounds.outHeight > 8000) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= ART && bounds.outHeight / (sample * 2) >= ART) sample *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }.getOrNull()
 
     private fun extract(ctx: Context, id: Long): Bitmap? {
         val r = MediaMetadataRetriever()

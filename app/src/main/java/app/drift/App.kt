@@ -176,7 +176,7 @@ fun DriftApp(controller: MediaController?) {
     var scanKey by remember { mutableIntStateOf(0) }
     var scanned by remember { mutableStateOf(false) }
     var allTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
-    LaunchedEffect(granted, scanKey) {
+    LaunchedEffect(granted, scanKey, Remote.version.intValue) {
         if (granted) {
             allTracks = withContext(Dispatchers.IO) { Library.scan(context) }
             if (allTracks.isNotEmpty()) Scores.librarySize = allTracks.size
