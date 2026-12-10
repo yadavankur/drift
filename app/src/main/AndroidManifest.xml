@@ -54,6 +54,39 @@
             android:name="androidx.mediarouter.media.MediaTransferReceiver"
             android:exported="true" />
 
+        <!-- Home-screen widgets (#68). -->
+        <receiver
+            android:name=".NowPlayingWidgetReceiver"
+            android:exported="true"
+            android:label="Drift: Now Playing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_now_playing" />
+        </receiver>
+        <receiver
+            android:name=".ShuffleWidgetReceiver"
+            android:exported="true"
+            android:label="Drift: Shuffle">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_shuffle" />
+        </receiver>
+        <activity
+            android:name=".WidgetSetup"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.AppCompat.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".ShareService"
             android:exported="false"

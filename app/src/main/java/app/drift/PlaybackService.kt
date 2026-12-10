@@ -200,6 +200,25 @@ class PlaybackService : MediaLibraryService() {
 
     private fun refreshLayout() {
         session?.setCustomLayout(layout())
+        updateWidgets()
+    }
+
+    /** Home-screen widgets (#68): what's playing, for them to draw. Main thread. */
+    private fun updateWidgets(stopping: Boolean = false) {
+        runCatching {
+            val p = session?.player
+            val item = p?.currentMediaItem
+            val t = currentTrack()
+            Widgets.publish(this, Widgets.Snap(
+                active = item != null,
+                title = p?.mediaMetadata?.title?.toString() ?: t?.title.orEmpty(),
+                sub = (p?.mediaMetadata?.artist ?: p?.mediaMetadata?.subtitle)?.toString() ?: t?.subtitle.orEmpty(),
+                playing = p?.isPlaying == true && !stopping,
+                fav = t?.let { store.isFavourite(it) } == true,
+                art = p?.mediaMetadata?.artworkUri?.toString() ?: item?.mediaMetadata?.artworkUri?.toString().orEmpty(),
+                listener = Profiles.label(),
+            ))
+        }
     }
 
     /** Turns whatever a controller sent into playable items (the car only sends ids). */
@@ -506,6 +525,12 @@ class PlaybackService : MediaLibraryService() {
         localPlayer = player
         // Remote control (#67): listens only if switched on in the settings for the bold.
         RemoteHost.attach(this, remoteControls)
+        // Home-screen widgets (#68) follow what's playing.
+        exo.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = updateWidgets()
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = updateWidgets()
+            override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) = updateWidgets()
+        })
 
         // Chromecast: when a cast session starts (Cast button or Android's output switcher),
         // the music moves to the TV; when it ends, it comes back to the phone where it left off.
@@ -683,6 +708,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         RemoteHost.detach()
+        updateWidgets(stopping = true)
         timerHandler.removeCallbacksAndMessages(null)
         Timers.sleepEnds.value = null
         castPlayer?.setSessionAvailabilityListener(null)

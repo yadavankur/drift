@@ -26,7 +26,7 @@ import java.io.File
  */
 class ArtProvider : ContentProvider() {
     companion object {
-        private const val AUTHORITY = "app.drift.art"
+        const val AUTHORITY = "app.drift.art"
         private const val TILE = 320
         private const val ART = 512
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_now_playing_desc">What\'s playing, with play, skip and ♥</string>
+    <string name="widget_shuffle_desc">One tap to shuffle everything, or a list you pick</string>
+    <string name="widget_preview_title">Now playing</string>
+    <string name="widget_preview_sub">Drift</string>
+</resources>

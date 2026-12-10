@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-tap Shuffle widget (#68). 1x1 by default; pick a list when placing it, or later from Reconfigure. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_shuffle_desc"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:configure="app.drift.WidgetSetup"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:minWidth="48dp"
+    android:minHeight="48dp"
+    android:minResizeWidth="48dp"
+    android:minResizeHeight="48dp"
+    android:targetCellWidth="1"
+    android:targetCellHeight="1"
+    android:previewLayout="@layout/widget_preview_shuffle"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />
