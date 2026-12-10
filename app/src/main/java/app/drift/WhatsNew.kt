@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.36", listOf("Now Playing rebuilt underneath, ready for skins; it looks the same")),
         Release("0.35", listOf("Groundwork for skins: Drift looks exactly the same for now")),
         Release("0.34", listOf("Car: Profiles first, tiles and tab icons; switching keeps the song playing", "Car: ☰ after a song's title when it's in one of your lists", "Song menu no longer shows the album twice")),
         Release("0.33", listOf("Tapping a song never turns shuffle off: only 🔀 does", "Car: three tabs, For you, Lists and Profiles", "Profiles: switch listener in one tap; everyone else's lists live there")),
