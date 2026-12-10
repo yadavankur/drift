@@ -118,8 +118,8 @@ internal fun DrawScope.drawPicture(img: ImageBitmap, pic: Picture, dst: Rect, co
 
 /**
  * Full-screen pictures: background (cropped to fill, darkened by its dim), top and bottom (full
- * width), corners (mirrored to fit each). Over a background picture, a soft shade behind the
- * header and the controls keeps them readable whatever the picture is.
+ * width), corners (mirrored to fit each). Over any of these, a soft shade behind the header and
+ * the controls keeps them readable whatever the picture is.
  */
 internal fun DrawScope.drawScreenPictures(p: SkinPictures, art: Map<String, ImageBitmap>, background: Color) {
     p[PictureSlot.Background]?.let { pic ->
@@ -153,7 +153,7 @@ internal fun DrawScope.drawScreenPictures(p: SkinPictures, art: Map<String, Imag
             }
         }
     }
-    if (p[PictureSlot.Background] != null) {
+    if (p[PictureSlot.Background] != null || p[PictureSlot.Corner] != null || p[PictureSlot.Top] != null || p[PictureSlot.Bottom] != null) {
         val shade = background.copy(alpha = 0.65f)
         drawRect(Brush.verticalGradient(listOf(shade, Color.Transparent), 0f, size.height * 0.12f), size = size.copy(height = size.height * 0.12f))
         val top = size.height * 0.55f
