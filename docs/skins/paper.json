@@ -1,0 +1,19 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Paper",
+  "author": "Drift",
+  "layout": "brutal",
+  "fonts": { "title": "bebas", "text": "sans" },
+  "emblem": "📰",
+  "colors": {
+    "background": "#FAFAF7",
+    "surface": "#FFFFFF",
+    "accent": "#E10600",
+    "accent2": "#B8860B",
+    "accent3": "#111111",
+    "textLo": "#55555A",
+    "textHi": "#111111"
+  },
+  "backdrop": { "glow": "off" }
+}

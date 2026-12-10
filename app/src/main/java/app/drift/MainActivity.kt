@@ -36,7 +36,16 @@ class MainActivity : FragmentActivity() {
         Thread { runCatching { Remote.autoRefresh(app) } }.start()
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
-            DriftTheme(SkinStore.shown(), SkinStore.shownArt()) {
+            val shownSkin = SkinStore.shown()
+            // Light skins get dark status-bar and navigation icons (#24).
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect {
+                androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = shownSkin.isLight
+                    isAppearanceLightNavigationBars = shownSkin.isLight
+                }
+            }
+            DriftTheme(shownSkin, SkinStore.shownArt()) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     DriftApp(controllerState.value)
                     SkinHost()

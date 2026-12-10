@@ -342,7 +342,7 @@ fun GlassLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
                         .coverGestures(state.track, actions, touch)
                         .graphicsLayer { translationX = touch.swipe * 0.6f; rotationZ = touch.swipe * 0.02f }
                         .shadow(36.dp, RoundedCornerShape(40.dp), ambientColor = glow, spotColor = glow)
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(40.dp)),
+                        .border(1.dp, Veil.copy(alpha = 0.25f), RoundedCornerShape(40.dp)),
                 )
                 JumpHint(touch)
             }
@@ -351,8 +351,8 @@ fun GlassLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
+                    .background(Veil.copy(alpha = 0.08f))
+                    .border(1.dp, Veil.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
                     .padding(horizontal = 18.dp, vertical = 16.dp),
             ) {
                 NowTitle(state, actions, motion)
@@ -368,8 +368,8 @@ fun GlassLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
                             Modifier
                                 .size(68.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                                .background(Veil.copy(alpha = 0.18f))
+                                .border(1.dp, Veil.copy(alpha = 0.35f), CircleShape)
                                 .clickable(onClick = actions.toggle),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -604,7 +604,8 @@ fun BrutalLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
 @Composable
 private fun Stripes(modifier: Modifier) {
     val a = Amber
-    val b = Ink
+    // Black and yellow: the dark stripe is the background on a dark skin, the text on a light one.
+    val b = if (LocalSkin.current.isLight) TextHi else Ink
     Canvas(modifier) {
         drawRect(b)
         val step = size.height * 2

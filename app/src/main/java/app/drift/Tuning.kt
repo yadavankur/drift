@@ -99,7 +99,7 @@ private fun Dial(
             colors = SliderDefaults.colors(
                 thumbColor = Coral,
                 activeTrackColor = Coral,
-                inactiveTrackColor = Color.White.copy(alpha = 0.12f),
+                inactiveTrackColor = Veil.copy(alpha = 0.12f),
                 activeTickColor = Color.Transparent,
                 inactiveTickColor = Color.Transparent,
             ),

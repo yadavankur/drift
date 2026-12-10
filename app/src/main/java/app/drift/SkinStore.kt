@@ -65,6 +65,7 @@ object SkinStore {
     val GALLERY = listOf(
         "winter-solstice.json", "winter-frost.driftskin", "diwali.json",
         "tape-deck.json", "glass.json", "orbit.json", "brutal.json",
+        "daylight.json", "paper.json",
     )
 
     /** The gallery's skins, read (not yet decoded) for their names, colours and emblems. */
@@ -119,6 +120,14 @@ object SkinStore {
         null
     }
 
+    /** Also put the emblem on real album covers in the car (off by default; Drift's own tiles always get it). */
+    val emblemCovers = mutableStateOf(false)
+
+    fun setEmblemCovers(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("emblem_covers", on).apply()
+        emblemCovers.value = on
+    }
+
     fun setSeasonal(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("seasonal_p${slot()}", on).apply()
         seasonalOn.value = on
@@ -157,6 +166,7 @@ object SkinStore {
         val app = context.applicationContext
         Profiles.init(app)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        emblemCovers.value = prefs.getBoolean("emblem_covers", false)
         val guard = prefs.getInt(GUARD, -1)
         if (guard >= 0) {
             // Drift stopped unexpectedly while a skin was on screen: play safe.

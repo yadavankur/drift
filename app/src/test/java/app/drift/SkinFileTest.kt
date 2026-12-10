@@ -363,4 +363,14 @@ class SkinFileTest {
         assertEquals(SkinFonts(), bad.skin.fonts)
         assertEquals(3, bad.notes.size)
     }
+
+    @Test
+    fun lightSkins() {
+        val r = ok(json("""{"format":"drift-skin","version":1,"colors":{"background":"#FFFFFF","surface":"#F2F2F2","textHi":"#FFFFFF","textLo":"#EEEEEE"}}"""))
+        assertTrue(r.skin.isLight)
+        // White text on white gets replaced with something readable (black).
+        assertTrue(SkinFile.contrast(r.skin.colors.textHi, r.skin.colors.background) >= 4.5)
+        assertTrue(SkinFile.contrast(r.skin.colors.textLo, r.skin.colors.surface) >= 4.5)
+        assertFalse(Skin.Base.isLight)
+    }
 }

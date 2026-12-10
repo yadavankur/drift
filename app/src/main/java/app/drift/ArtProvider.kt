@@ -43,6 +43,17 @@ class ArtProvider : ContentProvider() {
         fun uriFor(title: String): Uri =
             Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("x").appendPath(title).emblem().build()
 
+        /** For the car's lists: like [uriForTrack], plus "emblem on real covers" when that's on. */
+        fun uriForCarTrack(t: Track): Uri = uriForTrack(t).buildUpon().covers().build()
+
+        /** Asks for the emblem on real album covers too, when the listener turned that on. */
+        private fun Uri.Builder.covers(): Uri.Builder {
+            if (runCatching { SkinStore.emblemCovers.value && SkinStore.shown().emblem.isNotEmpty() }.getOrDefault(false)) {
+                appendQueryParameter("ec", "1")
+            }
+            return this
+        }
+
         fun uriForTrack(t: Track): Uri =
             Uri.Builder().scheme("content").authority(AUTHORITY)
                 .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).emblem().build()
@@ -54,7 +65,7 @@ class ArtProvider : ContentProvider() {
         fun uriForPlayer(t: Track): Uri {
             val p = Profiles.current.intValue
             val b = Uri.Builder().scheme("content").authority(AUTHORITY)
-                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).emblem()
+                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).emblem().covers()
             if (p != 0) b.appendQueryParameter("p", p.toString()).appendQueryParameter("i", Profiles.label(p))
             return b.build()
         }
@@ -76,7 +87,9 @@ class ArtProvider : ContentProvider() {
         val emblem = uri.getQueryParameter("e")?.let { EmojiText.clean(it) }
         val file = when (seg.firstOrNull()) {
             "t" -> {
-                val base = trackArt(ctx, dir, seg.getOrNull(1)?.toLongOrNull(), seg.getOrNull(2) ?: "♪", emblem)
+                var base = trackArt(ctx, dir, seg.getOrNull(1)?.toLongOrNull(), seg.getOrNull(2) ?: "♪", emblem)
+                // Real covers get the emblem only when asked ("ec"), and only if there is one.
+                if (emblem != null && uri.getQueryParameter("ec") == "1" && !base.name.startsWith("v1_")) base = emblemed(dir, base, emblem)
                 val p = uri.getQueryParameter("p")?.toIntOrNull()
                 if (p == null || p == 0) base else badged(dir, base, p, uri.getQueryParameter("i") ?: "")
             }
@@ -162,6 +175,24 @@ class ArtProvider : ContentProvider() {
         val cx = size - r * 0.40f
         val cy = r * 0.40f - (tp.descent() + tp.ascent()) / 2
         c.drawText(text, cx, cy, tp)
+        save(bmp, out)
+        return out
+    }
+
+    /** A copy of a real cover with the emblem in the bottom-left corner (#58). */
+    private fun emblemed(dir: File, base: File, emblem: String): File {
+        val out = File(dir, "e_${Integer.toHexString(emblem.hashCode())}_${base.name}")
+        if (out.exists() && out.lastModified() >= base.lastModified()) return out
+        val src = BitmapFactory.decodeFile(base.path) ?: return base
+        val size = maxOf(src.width, src.height)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawBitmap(src, ((size - src.width) / 2f), ((size - src.height) / 2f), null)
+        val r = size * 0.15f
+        val cx = r * 1.25f
+        val cy = size - r * 1.25f
+        c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(120, 0, 0, 0) })
+        EmojiSprites.render(emblem, (r * 1.7f).toInt())?.let { e -> c.drawBitmap(e, cx - e.width / 2f, cy - e.height / 2f, null) }
         save(bmp, out)
         return out
     }

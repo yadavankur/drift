@@ -270,7 +270,7 @@ class CarLibrary(private val context: Context) {
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-                    .setArtworkUri(ArtProvider.uriForTrack(t))
+                    .setArtworkUri(ArtProvider.uriForCarTrack(t))
                     .build()
             )
             .build()

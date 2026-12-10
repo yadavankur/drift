@@ -165,6 +165,24 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /**
+     * The car's heart button: during a seasonal look (#59) it carries a small festive mark
+     * (star, crescent, flame, lantern, pumpkin, egg, splash), still clearly a heart (#58).
+     */
+    private fun favIcon(fav: Boolean): Int {
+        val f = SkinStore.festival?.takeIf { SkinStore.seasonal.value != null && SkinStore.shown() == SkinStore.seasonal.value }
+        return when (f) {
+            Festival.Christmas, Festival.NewYear -> if (fav) R.drawable.ic_fav_star else R.drawable.ic_fav_border_star
+            Festival.Eid -> if (fav) R.drawable.ic_fav_crescent else R.drawable.ic_fav_border_crescent
+            Festival.Diwali -> if (fav) R.drawable.ic_fav_flame else R.drawable.ic_fav_border_flame
+            Festival.LunarNewYear, Festival.MidAutumn -> if (fav) R.drawable.ic_fav_lantern else R.drawable.ic_fav_border_lantern
+            Festival.Halloween -> if (fav) R.drawable.ic_fav_pumpkin else R.drawable.ic_fav_border_pumpkin
+            Festival.Easter -> if (fav) R.drawable.ic_fav_egg else R.drawable.ic_fav_border_egg
+            Festival.Holi -> if (fav) R.drawable.ic_fav_splash else R.drawable.ic_fav_border_splash
+            null -> if (fav) R.drawable.ic_fav else R.drawable.ic_fav_border
+        }
+    }
+
     private fun layout(): ImmutableList<CommandButton> {
         val p = session?.player
         val fav = currentTrack()?.let { store.isFavourite(it) } == true
@@ -176,8 +194,7 @@ class PlaybackService : MediaLibraryService() {
         return ImmutableList.of(
             button(back10, "Back 10 seconds", R.drawable.ic_back10),
             button(fwd10, "Forward 10 seconds", R.drawable.ic_fwd10),
-            button(favCmd, if (fav) "Remove from Favourites" else "Add to Favourites",
-                if (fav) R.drawable.ic_fav else R.drawable.ic_fav_border),
+            button(favCmd, if (fav) "Remove from Favourites" else "Add to Favourites", favIcon(fav)),
             button(shuffleCmd, if (shuffle) "Shuffle on" else "Shuffle off",
                 if (shuffle) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle_off),
             button(repeatCmd,

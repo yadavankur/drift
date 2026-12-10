@@ -6,6 +6,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -51,6 +53,9 @@ data class Skin(
     val layout: PlayerLayout = PlayerLayout.Drift,
     val fonts: SkinFonts = SkinFonts(),
 ) {
+    /** A light skin (pale background): dark status-bar icons, and dark veils instead of white ones. */
+    val isLight: Boolean get() = colors.background.luminance() > 0.5f
+
     companion object {
         /** Drift's own look, always there, and the fallback for any skin that can't be used. */
         val Base = Skin(
@@ -130,12 +135,25 @@ val Amber: Color @Composable @ReadOnlyComposable get() = LocalSkin.current.color
 val Foam: Color @Composable @ReadOnlyComposable get() = LocalSkin.current.colors.accent3
 val Mist: Color @Composable @ReadOnlyComposable get() = LocalSkin.current.colors.textLo
 val TextHi: Color @Composable @ReadOnlyComposable get() = LocalSkin.current.colors.textHi
+/** For faint layers over the background (pills, tracks, frosted glass): white, or black on a light skin. */
+val Veil: Color @Composable @ReadOnlyComposable get() = if (LocalSkin.current.isLight) Color.Black else Color.White
 
 @Composable
 fun DriftTheme(skin: Skin = Skin.Base, art: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(), content: @Composable () -> Unit) {
     val c = skin.colors
     val scheme = remember(c) {
-        darkColorScheme(
+        if (skin.isLight) lightColorScheme(
+            primary = c.accent,
+            onPrimary = c.background,
+            secondary = c.accent3,
+            onSecondary = c.background,
+            background = c.background,
+            onBackground = c.textHi,
+            surface = c.background,
+            onSurface = c.textHi,
+            surfaceVariant = c.surface,
+            onSurfaceVariant = c.textLo,
+        ) else darkColorScheme(
             primary = c.accent,
             onPrimary = c.background,
             secondary = c.accent3,

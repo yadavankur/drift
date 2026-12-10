@@ -370,6 +370,7 @@ fun NowCover(
         }
         if (state.sparkle && animations) {
             // A few slow white dots orbiting your best-scored songs.
+            val dot = Veil
             Canvas(Modifier.size(330.dp)) {
                 val c = Offset(size.width / 2, size.height / 2)
                 for (i in 0 until 7) {
@@ -377,7 +378,7 @@ fun NowCover(
                     val r = size.minDimension * (0.47f + 0.025f * sin(orbit * 3 + i))
                     val alpha = 0.35f + 0.35f * ((sin(orbit * 2 + i * 1.7f) + 1f) / 2f)
                     drawCircle(
-                        Color.White.copy(alpha = alpha),
+                        dot.copy(alpha = alpha),
                         radius = (2.5f + (i % 3)) * density,
                         center = Offset(c.x + r * cos(a), c.y + r * sin(a)),
                     )
@@ -720,7 +721,7 @@ fun NowSeek(state: PlayerState, actions: PlayerActions, motion: Motion) {
         colors = SliderDefaults.colors(
             thumbColor = Coral,
             activeTrackColor = Coral,
-            inactiveTrackColor = Color.White.copy(alpha = 0.15f),
+            inactiveTrackColor = Veil.copy(alpha = 0.15f),
         ),
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -806,7 +807,7 @@ fun NowUpNext(state: PlayerState, actions: PlayerActions) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.06f))
+            .background(Veil.copy(alpha = 0.06f))
             .clickable(onClick = actions.queue)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

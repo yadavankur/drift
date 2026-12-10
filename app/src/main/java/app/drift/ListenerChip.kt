@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Close
@@ -307,6 +308,10 @@ fun ListenerSheet(
                     }
                     SheetRow(Icons.Rounded.Celebration, label, checked = SkinStore.seasonalOn.value) {
                         SkinStore.setSeasonal(context, !SkinStore.seasonalOn.value)
+                    }
+                    // In the car, the skin's emblem can go on real album covers too (#58).
+                    SheetRow(Icons.Rounded.DirectionsCar, "Emblem on album covers in the car", checked = SkinStore.emblemCovers.value) {
+                        SkinStore.setEmblemCovers(context, !SkinStore.emblemCovers.value)
                     }
                     SheetRow(Icons.Rounded.Palette, "Choose a skin…") {
                         SkinStore.request.value = SkinStore.Request.Gallery

@@ -1,0 +1,18 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Daylight",
+  "author": "Drift",
+  "emblem": "☀️",
+  "colors": {
+    "background": "#F6F3EE",
+    "surface": "#FFFFFF",
+    "accent": "#D9481F",
+    "accent2": "#B5700B",
+    "accent3": "#1F7A9C",
+    "textLo": "#5B5F66",
+    "textHi": "#1B1D21"
+  },
+  "backdrop": { "glow": "song" },
+  "motion": "calm"
+}

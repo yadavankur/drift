@@ -49,6 +49,8 @@ class SkinShots {
     @Test fun glass() = shot(skin("glass.json"))
     @Test fun orbit() = shot(skin("orbit.json"))
     @Test fun brutal() = shot(skin("brutal.json"))
+    @Test fun daylight() = shot(skin("daylight.json"))
+    @Test fun paper() = shot(skin("paper.json"))
 
     /** The built-in seasonal looks (#59): Drift's colours plus each festival's shapes. */
     @Test fun seasonal() {

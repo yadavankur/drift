@@ -1840,7 +1840,7 @@ internal fun MiniPlayer(
             Modifier
                 .fillMaxWidth()
                 .height(3.dp)
-                .background(Color.White.copy(alpha = 0.07f))
+                .background(Veil.copy(alpha = 0.07f))
         ) {
             Box(
                 Modifier
