@@ -140,11 +140,13 @@ object ShareServer {
         if (pool.isShutdown) pool = Executors.newCachedThreadPool()
         state.value = State("https://${ip.hostAddress}:$port", code, System.currentTimeMillis() + minutes * 60_000L, fp)
         Thread({ acceptLoop(s) }, "drift-share").start()
+        advertise(port)
         return null
     }
 
     @Synchronized
     fun stop() {
+        unadvertise()
         runCatching { server?.close() }
         server = null
         sessions.clear()
@@ -238,6 +240,9 @@ object ShareServer {
             path == "/app.css" -> send(o, 200, "text/css; charset=utf-8", ShareWeb.CSS.toByteArray())
             path == "/app.js" -> send(o, 200, "text/javascript; charset=utf-8", ShareWeb.JS.toByteArray())
             path == "/login" && r.method == "POST" -> login(c, o, r)
+            // Drift to Drift (#60): pair once with the code, then the Subsonic API with the key it gives.
+            path == "/pair" && r.method == "POST" -> pair(c, o, r)
+            path.startsWith("/rest/") -> subsonic(o, r, path.removePrefix("/rest/").removeSuffix(".view"))
             path == "/" -> send(o, 200, "text/html; charset=utf-8",
                 (if (session(r)) ShareWeb.APP else ShareWeb.LOGIN).toByteArray())
             !session(r) -> send(o, 401, "text/plain", "Sign in first".toByteArray())
@@ -337,5 +342,124 @@ object ShareServer {
             app.contentResolver.openInputStream(ArtProvider.uriForTrack(t))?.use { it.readBytes() }
         }.getOrNull() ?: return send(o, 404, "text/plain", ByteArray(0))
         send(o, 200, "image/png", bytes, listOf("Cache-Control: private, max-age=86400"))
+    }
+
+    // ---------- Drift to Drift (#60) ----------
+
+    /** A wrong code counts against this address (and everyone); true when the code is right. */
+    private fun checkCode(o: OutputStream, ip: String, typed: String): Boolean? {
+        val now = System.currentTimeMillis()
+        val (n, at) = failures[ip] ?: (0 to 0L)
+        if (n >= 5 && now - at < 5 * 60_000L) { send(o, 429, "text/plain", "Too many wrong codes. Wait 5 minutes.".toByteArray()); return null }
+        val ok = code.isNotEmpty() && typed.length == 6 && java.security.MessageDigest.isEqual(typed.toByteArray(), code.toByteArray())
+        if (!ok) {
+            failures[ip] = (if (now - at > 5 * 60_000L) 1 else n + 1) to now
+            if (totalFailures.incrementAndGet() >= 30) { stop(); return null }
+            return false
+        }
+        failures.remove(ip)
+        return true
+    }
+
+    private fun sha(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** Paired phones: only a hash of each key is kept (share_clients.bin, not backed up). */
+    private fun clientsFile() = java.io.File(app.filesDir, "share_clients.bin")
+    private fun clients(): MutableSet<String> = runCatching { clientsFile().readLines().filter { it.length == 64 }.toMutableSet() }
+        .getOrElse { mutableSetOf() }
+
+    fun forgetPaired(context: Context) { java.io.File(context.filesDir, "share_clients.bin").delete() }
+    fun pairedCount(context: Context): Int =
+        runCatching { java.io.File(context.filesDir, "share_clients.bin").readLines().count { it.length == 64 } }.getOrDefault(0)
+
+    /** POST /pair code=123456 → {"key": "..."}: a long random key the other Drift keeps as its API key. */
+    private fun pair(c: Socket, o: OutputStream, r: Req) {
+        val typed = r.body.substringAfter("code=", "").substringBefore('&').filter { it.isDigit() }.take(6)
+        when (checkCode(o, c.inetAddress.hostAddress ?: "?", typed)) {
+            null -> return
+            false -> return send(o, 401, "application/json", """{"error":"Wrong code"}""".toByteArray())
+            true -> {
+                val key = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+                synchronized(this) {
+                    val set = clients(); set.add(sha(key)); clientsFile().writeText(set.joinToString("\n"))
+                }
+                send(o, 200, "application/json", JSONObject().put("key", key).toString().toByteArray())
+            }
+        }
+    }
+
+    private fun query(r: Req): Map<String, String> = r.path.substringAfter('?', "").split('&').mapNotNull {
+        val k = it.substringBefore('=').takeIf { k -> k.isNotEmpty() } ?: return@mapNotNull null
+        k to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
+    }.toMap()
+
+    private fun ok(o: OutputStream, body: JSONObject = JSONObject()) {
+        val r = body.put("status", "ok").put("version", Subsonic.API_VERSION).put("type", "drift").put("openSubsonic", true)
+        send(o, 200, "application/json", JSONObject().put("subsonic-response", r).toString().toByteArray())
+    }
+
+    private fun failed(o: OutputStream, code: Int, msg: String) {
+        val r = JSONObject().put("status", "failed").put("version", Subsonic.API_VERSION)
+            .put("error", JSONObject().put("code", code).put("message", msg))
+        send(o, 200, "application/json", JSONObject().put("subsonic-response", r).toString().toByteArray())
+    }
+
+    /** Just enough of the Subsonic API for Drift (and other Subsonic apps): ping, search3, stream, getCoverArt. */
+    private fun subsonic(o: OutputStream, r: Req, method: String) {
+        val q = query(r)
+        val key = q["apiKey"].orEmpty()
+        if (key.length != 64 || sha(key) !in clients()) return failed(o, 44, "Pair with the code first")
+        when (method) {
+            "ping" -> ok(o)
+            "search3" -> {
+                val all = Catalog.base(app).filter { !it.isRemote }
+                val query = q["query"].orEmpty().trim().trim('"').lowercase()
+                val hits = if (query.isEmpty()) all else all.filter { it.search.contains(query) }
+                val count = (q["songCount"]?.toIntOrNull() ?: 20).coerceIn(0, 500)
+                val offset = (q["songOffset"]?.toIntOrNull() ?: 0).coerceAtLeast(0)
+                val arr = JSONArray()
+                hits.drop(offset).take(count).forEach { t ->
+                    arr.put(JSONObject().put("id", t.id.toString()).put("title", t.title).put("artist", t.artist)
+                        .put("album", t.album).put("duration", t.durationMs / 1000).put("size", t.sizeBytes)
+                        .put("suffix", t.fileName.substringAfterLast('.', "").lowercase())
+                        .put("contentType", t.mime.ifBlank { "audio/mpeg" })
+                        .put("created", java.time.Instant.ofEpochSecond(t.addedSec).toString())
+                        .put("path", t.folder + t.fileName).put("coverArt", t.id.toString()).put("isVideo", false))
+                }
+                ok(o, JSONObject().put("searchResult3", JSONObject().put("song", arr)))
+            }
+            "stream", "download" -> song(o, r, q["id"].orEmpty())
+            "getCoverArt" -> art(o, q["id"].orEmpty())
+            else -> failed(o, 0, "Not available on a Drift phone")
+        }
+    }
+
+    // ---------- Found on the Wi-Fi by other Drifts ----------
+
+    const val SERVICE_TYPE = "_drift._tcp."
+    private var nsd: android.net.nsd.NsdManager.RegistrationListener? = null
+
+    private fun advertise(port: Int) {
+        val mgr = app.getSystemService(Context.NSD_SERVICE) as android.net.nsd.NsdManager
+        val info = android.net.nsd.NsdServiceInfo().apply {
+            serviceName = "Drift on ${android.os.Build.MODEL}"
+            serviceType = SERVICE_TYPE
+            setPort(port)
+        }
+        val l = object : android.net.nsd.NsdManager.RegistrationListener {
+            override fun onServiceRegistered(i: android.net.nsd.NsdServiceInfo) {}
+            override fun onRegistrationFailed(i: android.net.nsd.NsdServiceInfo, e: Int) {}
+            override fun onServiceUnregistered(i: android.net.nsd.NsdServiceInfo) {}
+            override fun onUnregistrationFailed(i: android.net.nsd.NsdServiceInfo, e: Int) {}
+        }
+        runCatching { mgr.registerService(info, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, l); nsd = l }
+    }
+
+    private fun unadvertise() {
+        val l = nsd ?: return
+        nsd = null
+        if (::app.isInitialized) runCatching {
+            (app.getSystemService(Context.NSD_SERVICE) as android.net.nsd.NsdManager).unregisterService(l)
+        }
     }
 }

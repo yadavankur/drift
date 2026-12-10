@@ -13,8 +13,8 @@ android {
         applicationId = "app.drift"
         minSdk = 26
         targetSdk = 34
-        versionCode = 50
-        versionName = "0.40.0"
+        versionCode = 51
+        versionName = "0.41.0"
     }
 
     // A fixed key so every build installs as an update over the last one.
@@ -71,6 +71,8 @@ dependencies {
     // Music servers (#56): HTTPS with certificate pinning, and a cache for offline play.
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
     implementation("androidx.media3:media3-database:1.4.1")
+    // QR code of the sharing address (#60).
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // real JSON for unit tests (Android's is a stub)
