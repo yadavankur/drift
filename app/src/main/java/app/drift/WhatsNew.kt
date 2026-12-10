@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.37", listOf("🎨 Skins: load a skin file for your profile (colours for now)", "Try a skin before keeping it; Back to Drift any time", "Backups include skins and handle damaged files safely")),
         Release("0.36", listOf("Now Playing rebuilt underneath, ready for skins; it looks the same")),
         Release("0.35", listOf("Groundwork for skins: Drift looks exactly the same for now")),
         Release("0.34", listOf("Car: Profiles first, tiles and tab icons; switching keeps the song playing", "Car: ☰ after a song's title when it's in one of your lists", "Song menu no longer shows the album twice")),

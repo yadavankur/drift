@@ -47,7 +47,7 @@ object SkinFile {
 
     fun parse(bytes: ByteArray): Result {
         if (bytes.size > MAX_JSON) return Result.Bad("That skin file is too big")
-        val text = String(bytes, Charsets.UTF_8).removePrefix("﻿")
+        val text = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
         if (!text.trimStart().startsWith("{")) return Result.Bad("That isn't a Drift skin")
         if (depth(text) > MAX_DEPTH) return Result.Bad("That skin file is nested too deeply")
         val o = try { JSONObject(text) } catch (e: Throwable) { return Result.Bad("That skin file is damaged (not valid JSON)") }
