@@ -78,24 +78,24 @@ object Backup {
             for (f in files) {
                 z.putNextEntry(ZipEntry("files/" + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry()
             }
+            // Each listener's skin (#24).
+            for (f in SkinStore.files(context)) {
+                z.putNextEntry(ZipEntry("skins/" + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry()
+            }
         }
     }
 
-    private fun readZip(input: InputStream): Map<String, ByteArray> {
-        val out = HashMap<String, ByteArray>()
-        var total = 0L
-        ZipInputStream(input).use { z ->
-            while (true) {
-                val e = z.nextEntry ?: break
-                if (e.isDirectory) continue
-                val b = ByteArrayOutputStream()
-                z.copyTo(b)
-                total += b.size()
-                if (total > 100L * 1024 * 1024) throw BackupError("That file is too big to be a Drift backup")
-                out[e.name] = b.toByteArray()
-            }
-        }
-        return out
+    /** Sizes are counted while unpacking (a zip's own size fields can lie), so a booby-trapped file can't fill memory. */
+    private val LIMITS = SafeZip.Limits(
+        maxInput = 100L * 1024 * 1024, maxEntries = 5_000, maxEntry = 100L * 1024 * 1024, maxTotal = 100L * 1024 * 1024,
+    )
+
+    private fun readZip(input: InputStream): Map<String, ByteArray> = try {
+        SafeZip.read(input, LIMITS)
+    } catch (e: SafeZip.Refused) {
+        throw BackupError(if (e.message == "That file is too big") "That file is too big to be a Drift backup" else "That isn't a Drift backup")
+    } catch (e: java.util.zip.ZipException) {
+        throw BackupError("That isn't a Drift backup")
     }
 
     fun summary(context: Context, uri: Uri): Summary {
@@ -127,6 +127,17 @@ object Backup {
             val base = name.removePrefix("files/")
             if (base.contains('/') || base.contains("..") || !base.endsWith(".json")) continue
             File(dir, base).writeBytes(bytes)
+        }
+        // Skins: replaced by the backup's, each checked again and stored as Drift's own clean copy.
+        SkinStore.files(context).forEach { it.delete() }
+        for ((name, bytes) in entries) {
+            val m = Regex("skins/p([0-2])\\.driftskin").matchEntire(name) ?: continue
+            val r = SkinFile.read(bytes)
+            if (r is SkinFile.Result.Ok) {
+                val f = SkinStore.file(context, m.groupValues[1].toInt())
+                f.parentFile?.mkdirs()
+                f.writeBytes(SkinFile.canonical(r.skin))
+            }
         }
         entries["prefs.json"]?.let { raw ->
             val p = JSONObject(String(raw))

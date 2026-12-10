@@ -1,0 +1,14 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Drift",
+  "colors": {
+    "background": "#0B0D12",
+    "surface": "#161A24",
+    "accent": "#FF7A45",
+    "accent2": "#FFC069",
+    "accent3": "#6FE3D0",
+    "textLo": "#8A93A8",
+    "textHi": "#ECEFF5"
+  }
+}

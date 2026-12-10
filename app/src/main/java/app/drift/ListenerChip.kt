@@ -50,6 +50,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -196,6 +199,9 @@ fun ListenerSheet(
     onToggleAnimations: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Always in Drift's own look, so no skin can hide the way back (#24).
+    DriftTheme(Skin.Base) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             // The current listener.
@@ -269,7 +275,31 @@ fun ListenerSheet(
                 SheetRow(Icons.Rounded.Shuffle, "Plain random shuffle", checked = plainShuffle, onClick = onTogglePlain)
                 SheetRow(Icons.Rounded.AutoAwesome, "Animations", checked = animations, onClick = onToggleAnimations)
             }
+            Spacer(Modifier.height(12.dp))
+            // Skins (#24): each listener's own look. Guest shows the first listener's.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink)) {
+                val skin = SkinStore.current.value
+                if (current == Profiles.GUEST) {
+                    SheetRow(Icons.Rounded.Palette, "Guest uses ${Profiles.name(0)}'s skin (\u201C${skin.name}\u201D)") {}
+                } else {
+                    SheetRow(Icons.Rounded.Palette, "Load a skin file…") {
+                        SkinStore.request.value = SkinStore.Request.Load
+                        onDismiss()
+                    }
+                    if (skin != Skin.Base) {
+                        SheetRow(Icons.Rounded.Close, "Back to Drift (now \u201C${skin.name}\u201D)") {
+                            SkinStore.reset(context)
+                            onDismiss()
+                        }
+                    }
+                    SheetRow(Icons.Rounded.Save, "Save this skin as a file…") {
+                        SkinStore.request.value = SkinStore.Request.Save
+                        onDismiss()
+                    }
+                }
+            }
         }
+    }
     }
 }
 
