@@ -266,12 +266,14 @@ object Scores {
         fin[k] = finishes(k) + 1
         if (wasLucky) bonus[k] = (bonus[k] ?: 0) + 1
         if (firstTime) candidates.add(k)
+        Weekly.finished(file?.parentFile)
         changed()
     }
 
     fun skipped(k: String) {
         if (outside(k)) return
         skips[k] = skipCount(k) + 1
+        Weekly.skipped(file?.parentFile)
         changed()
     }
 
@@ -279,6 +281,7 @@ object Scores {
     fun refund(k: String) {
         if (outside(k)) return
         skips[k] = (skipCount(k) - 1).coerceAtLeast(0)
+        Weekly.refunded(file?.parentFile)
         changed()
     }
 

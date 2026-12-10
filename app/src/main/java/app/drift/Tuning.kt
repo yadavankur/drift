@@ -136,6 +136,7 @@ fun TuningScreen(
     onChange: (Rules) -> Unit,
     onClose: () -> Unit,
     onReplayTour: () -> Unit = {},
+    onStats: () -> Unit = {},
 ) {
     val rows = remember(rules) { preview(rules) }
     Box(
@@ -166,6 +167,25 @@ fun TuningScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text("Every dial behind the shuffle. Changes apply at once and re-score your whole history.", color = Mist)
+
+            // Stats for nerds (#69): proof the shuffle is learning.
+            Row(
+                Modifier
+                    .padding(top = 18.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Deep)
+                    .clickable(onClick = onStats)
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("📊 Stats for nerds", color = TextHi, fontWeight = FontWeight.SemiBold)
+                    Text("Play curve, finishes week by week, when you listen", color = Mist,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Open", color = Coral, fontWeight = FontWeight.Bold)
+            }
 
             // What these settings do to your library, live.
             Column(

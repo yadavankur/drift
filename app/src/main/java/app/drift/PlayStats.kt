@@ -99,6 +99,12 @@ object PlayStats {
 
     fun history(): List<String> = history.toList()
 
+    /** Every play in the last 30 days (ms), for the stats page's heat strip (#69). */
+    fun recentTimes(): List<Long> {
+        prune(System.currentTimeMillis())
+        return recent.values.flatten()
+    }
+
     private fun prune(now: Long) {
         val it = recent.entries.iterator()
         while (it.hasNext()) {

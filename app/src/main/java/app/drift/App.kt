@@ -159,6 +159,7 @@ fun DriftApp(controller: MediaController?) {
     val plainShuffle = remember(scoreVersion) { Scores.rules.plain }
     var braveName by remember { mutableStateOf(BraveName.roll()) }
     var showTuning by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
     var animations by remember { mutableStateOf(prefs.getBoolean("animations", true)) }
     // The logo always starts as the wordmark (#9); a double-tap swaps it for this session only.
     var logoIcon by remember { mutableStateOf(false) }
@@ -624,7 +625,8 @@ fun DriftApp(controller: MediaController?) {
 
     BackHandler(enabled = openPlaylist != null) { openPlaylist = null }
     BackHandler(enabled = showNow) { showNow = false }
-    BackHandler(enabled = showTuning) { showTuning = false }
+    BackHandler(enabled = showTuning && !showStats) { showTuning = false }
+    BackHandler(enabled = showStats) { showStats = false }
     // Once the music is found, the tutorial shows (just once). Back always ends it.
     // First-launch setup (#46) comes first; the tour waits for it.
     val setupDone = Profiles.setupDone.value
@@ -990,7 +992,17 @@ fun DriftApp(controller: MediaController?) {
                     if (tab == Tab.Playlists) tab = Tab.Recent
                     Tour.start(context)
                 },
+                onStats = { showStats = true },
             )
+        }
+
+        // Stats for nerds (#69), over the settings for the bold.
+        AnimatedVisibility(
+            visible = showStats,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            StatsScreen(tracks = allTracks, onClose = { showStats = false })
         }
 
         AnimatedVisibility(

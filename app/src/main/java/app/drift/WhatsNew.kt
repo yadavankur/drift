@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.53", listOf("📊 Stats for nerds, in the settings for the bold: play curve, top and bottom 10, finishes week by week, shuffle scores, never played, and when you listen")),
         Release("0.52", listOf("🏠 Home-screen widgets: Now Playing (play, skip, ♥; resize it) and a one-tap Shuffle", "Long-press the Shuffle widget → Reconfigure to make it shuffle one of your lists")),
         Release("0.51", listOf("🎨 Choose a skin: try Drift's own skins with one tap (tap your circle)", "🤖 Make your own skin with any AI chat: copy the prompt, describe the look, paste the answer", "Drift checks every skin and lets you try it before keeping it")),
         Release("0.50", listOf("📲 Get songs: copy songs from a paired Drift phone that you don't have yet", "Music servers → the phone → Get songs. Pick what you want; copies go to Music/Drift, Wi-Fi only")),
