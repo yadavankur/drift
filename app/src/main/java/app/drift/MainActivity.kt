@@ -30,6 +30,10 @@ class MainActivity : FragmentActivity() {
         LastQueue.init(this)
         SkinStore.init(this) // each listener's skin (#24); a broken one falls back to Drift's look
         Timers.schedule(this) // shows and re-arms any wake-up
+        Features.load(this)
+        // Music servers (#56): refresh song lists (daily, Wi-Fi) and the offline ♥ copies, in the background.
+        val app = applicationContext
+        Thread { runCatching { Remote.autoRefresh(app) } }.start()
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
             DriftTheme(SkinStore.shown(), SkinStore.shownArt()) {

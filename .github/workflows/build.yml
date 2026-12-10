@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, skins]
+    branches: [main, skins, streaming]
   workflow_dispatch:
 
 jobs:

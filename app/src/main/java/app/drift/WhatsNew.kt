@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.40", listOf("Music servers: play from Navidrome / Subsonic on your PC or NAS", "Logins encrypted on the phone, HTTPS only, never in backups", "Recently played server songs keep playing offline", "♥ server songs kept on the phone (Wi-Fi), with proper fades", "Server covers; song lists refresh daily; unplayable songs are skipped", "Jellyfin servers too", "Stream on mobile data switch; server copies of phone songs hidden", "Share on Wi-Fi: others listen in a browser with a code", "Both live in the settings for the bold, off until you switch them on")),
         Release("0.39", listOf("🎨 Skins can carry pictures: background, top, bottom, corners, around the cover, behind ▶", "Light-on-black pictures blend in (black turns see-through)", "Sample skin: Winter Frost")),
         Release("0.38.1", listOf("Each listener has their own Balanced or Strict shuffle (you: Balanced, the others: Strict)", "Gentle is gone: it barely changed anything")),
         Release("0.38", listOf("Skins can draw shapes: snow, embers, petals, stars, mandalas, halos", "Shapes move with the music and calm down when Animations is off", "Sample skins: Winter Solstice and Diwali")),

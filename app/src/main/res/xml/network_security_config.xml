@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Music servers (#56): HTTPS only, and only certificates Android itself trusts (no user-added
+     CAs). Self-signed home servers are handled in code by trust on first use (Trust.kt).
+     This only governs connections Drift makes; Drift's own Cast server for the TV is unaffected. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

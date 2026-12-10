@@ -91,6 +91,7 @@ object CastServer {
     }
 
     private fun sendTrack(out: OutputStream, method: String, range: String?, t: Track) {
+        if (t.isRemote) return sendRemote(out, method, range, t)
         val afd = app.contentResolver.openAssetFileDescriptor(t.uri, "r") ?: return status(out, 404)
         afd.use {
             val total = if (afd.length >= 0) afd.length else afd.parcelFileDescriptor.statSize
@@ -128,7 +129,9 @@ object CastServer {
     private fun head(code: Int, type: String, len: Long, contentRange: String?): ByteArray {
         val reason = mapOf(200 to "OK", 206 to "Partial Content", 404 to "Not Found", 416 to "Range Not Satisfiable")[code] ?: "OK"
         val sb = StringBuilder("HTTP/1.1 $code $reason\r\n")
-        sb.append("Content-Type: $type\r\nContent-Length: $len\r\nAccept-Ranges: bytes\r\n")
+        sb.append("Content-Type: $type\r\n")
+        if (len >= 0) sb.append("Content-Length: $len\r\n")
+        sb.append("Accept-Ranges: bytes\r\n")
         sb.append("Access-Control-Allow-Origin: *\r\nConnection: close\r\n")
         if (contentRange != null) sb.append("Content-Range: $contentRange\r\n")
         sb.append("\r\n")
@@ -137,5 +140,49 @@ object CastServer {
 
     private fun status(out: OutputStream, code: Int) {
         out.write(head(code, "text/plain", 0, null))
+    }
+
+    /**
+     * A song from a music server (#56): the phone fetches it (from its cache when it can) and passes
+     * it on, so the server's login never reaches the TV. Same secret path and Range rules as phone songs.
+     */
+    private fun sendRemote(out: OutputStream, method: String, range: String?, t: Track) {
+        val total = t.sizeBytes
+        var start = 0L
+        var end = if (total > 0) total - 1 else -1L
+        var code = 200
+        if (range != null && range.startsWith("bytes=") && total > 0) {
+            val (a, b) = range.removePrefix("bytes=").split(",")[0].split("-").let { it[0] to it.getOrElse(1) { "" } }
+            if (a.isNotEmpty()) {
+                start = a.toLongOrNull() ?: 0L
+                if (b.isNotEmpty()) end = minOf(b.toLongOrNull() ?: end, total - 1)
+            } else if (b.isNotEmpty()) {
+                start = (total - (b.toLongOrNull() ?: 0L)).coerceAtLeast(0)
+            }
+            code = 206
+            if (start > end) return status(out, 416)
+        }
+        val len = if (end >= 0) end - start + 1 else -1L
+        val type = t.mime.ifBlank { "audio/mpeg" }
+        if (method == "HEAD") {
+            out.write(head(code, type, len, if (code == 206) "bytes $start-$end/$total" else null))
+            return
+        }
+        val ds = Streams.factory(app).createDataSource()
+        try {
+            ds.open(androidx.media3.datasource.DataSpec.Builder().setUri(t.uri).setPosition(start)
+                .setLength(if (len > 0) len else androidx.media3.common.C.LENGTH_UNSET.toLong()).build())
+            out.write(head(code, type, len, if (code == 206) "bytes $start-$end/$total" else null))
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = ds.read(buf, 0, buf.size)
+                if (n <= 0) break
+                out.write(buf, 0, n)
+            }
+        } catch (e: Exception) {
+            runCatching { status(out, 502) }
+        } finally {
+            runCatching { ds.close() }
+        }
     }
 }

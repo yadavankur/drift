@@ -278,6 +278,33 @@ fun TuningScreen(
                 onChange(rules.copy(maxOverlapSec = it.toDouble()))
             }
 
+            Section("Network")
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Music servers", color = TextHi)
+                    Text("Listen to Navidrome, Subsonic or Jellyfin on your PC or NAS. Adds \"Music servers\" to the listener sheet.",
+                        color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = Features.servers.value,
+                    onCheckedChange = { Features.setServers(ctx, it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                )
+            }
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Share on Wi-Fi", color = TextHi)
+                    Text("Let others on your Wi-Fi listen to this phone's songs in a browser, with a code. Adds \"Share on Wi-Fi\" to the listener sheet.",
+                        color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = Features.share.value,
+                    onCheckedChange = { Features.setShare(ctx, it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                )
+            }
+
             Section("Fade log")
             val context = LocalContext.current
             val log = remember { FadeLog.entries(context) }

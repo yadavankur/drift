@@ -137,6 +137,7 @@ class SweetFades(private val context: Context, private val exo: ExoPlayer) : Pla
     private fun prepareGhost(at: Long) {
         val uri: Uri = trackOf(currentId)?.uri ?: return
         val g = ghost ?: ExoPlayer.Builder(context)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(Streams.factory(context)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).setUsage(C.USAGE_MEDIA).build(),
                 false, // the real player owns audio focus

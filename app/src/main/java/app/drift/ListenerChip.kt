@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Close
@@ -198,6 +200,8 @@ fun ListenerSheet(
     animations: Boolean,
     onToggleAnimations: () -> Unit,
     onDismiss: () -> Unit,
+    onServers: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Always in Drift's own look, so no skin can hide the way back (#24).
@@ -272,6 +276,9 @@ fun ListenerSheet(
                 SheetRow(Icons.Rounded.Backup, "Back up my Drift data…", onClick = onBackup)
                 SheetRow(Icons.Rounded.Restore, "Restore from a backup…", onClick = onRestore)
                 SheetRow(Icons.Rounded.Refresh, "Rescan music folder", onClick = onRescan)
+                if (onServers != null) SheetRow(Icons.Rounded.Cloud, "Music servers", onClick = onServers)
+                if (onShare != null) SheetRow(Icons.Rounded.Wifi,
+                    if (ShareServer.state.value != null) "Sharing on Wi-Fi (on)" else "Share on Wi-Fi", onClick = onShare)
                 SheetRow(Icons.Rounded.Shuffle, "Plain random shuffle", checked = plainShuffle, onClick = onTogglePlain)
                 SheetRow(Icons.Rounded.AutoAwesome, "Animations", checked = animations, onClick = onToggleAnimations)
             }

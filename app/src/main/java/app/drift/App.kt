@@ -176,7 +176,7 @@ fun DriftApp(controller: MediaController?) {
     var scanKey by remember { mutableIntStateOf(0) }
     var scanned by remember { mutableStateOf(false) }
     var allTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
-    LaunchedEffect(granted, scanKey) {
+    LaunchedEffect(granted, scanKey, Remote.version.intValue) {
         if (granted) {
             allTracks = withContext(Dispatchers.IO) { Library.scan(context) }
             if (allTracks.isNotEmpty()) Scores.librarySize = allTracks.size
@@ -186,7 +186,7 @@ fun DriftApp(controller: MediaController?) {
     var baseFolder by remember { mutableStateOf(prefs.getString("base_folder", null)) }
     val tracks = remember(allTracks, baseFolder) {
         val b = baseFolder
-        if (b == null) allTracks else allTracks.filter { it.folder.startsWith(b, ignoreCase = true) }
+        if (b == null) allTracks else allTracks.filter { it.isRemote || it.folder.startsWith(b, ignoreCase = true) }
     }
     val byId = remember(allTracks) { allTracks.associateBy { it.id.toString() } }
     val byLongId = remember(allTracks) { allTracks.associateBy { it.id } }
@@ -435,6 +435,7 @@ fun DriftApp(controller: MediaController?) {
     }
 
     fun requestDelete(t: Track) {
+        if (t.isRemote) { toast("That song lives on a music server: Drift can't delete it"); return }
         deleting = t.id.toString()
         try {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -499,6 +500,7 @@ fun DriftApp(controller: MediaController?) {
     }
 
     fun requestRename(t: Track, newBase: String) {
+        if (t.isRemote) { toast("That song lives on a music server: rename it there"); return }
         val base = newBase.trim()
         val ext = t.fileName.substringAfterLast('.', "").let { if (it.isEmpty() || it == t.fileName) "" else ".$it" }
         val newFile = base + ext
@@ -1524,6 +1526,8 @@ internal fun Header(
     // Over the header: the band with the listener's name after a switch.
     ListenerStrip()
     }
+    var servers by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     if (menu) {
         ListenerSheet(
             names = profileNames,
@@ -1538,8 +1542,14 @@ internal fun Header(
             animations = animations,
             onToggleAnimations = onToggleAnimations,
             onDismiss = { menu = false },
+            // Music servers (#56): shared, so Guest can't see or change them.
+            onServers = if (currentProfile != Profiles.GUEST && Features.servers.value) ({ menu = false; servers = true }) else null,
+            // Sharing this phone's music on Wi-Fi (bold setting); not for Guest either.
+            onShare = if (currentProfile != Profiles.GUEST && Features.share.value) ({ menu = false; sharing = true }) else null,
         )
     }
+    if (servers) ServersDialog(onChanged = { Catalog.invalidate(); onRescan() }, onDismiss = { servers = false })
+    if (sharing) ShareDialog(onDismiss = { sharing = false })
 }
 
 @Composable
