@@ -1,4 +1,7 @@
-{ "format": "drift-skin", "version": 1, "name": "Eid", "motion": "calm",
-  "hangings": { "shape": "star", "points": 5, "count": 5, "size": [5, 8], "colors": ["#FFD86B"], "glow": true, "where": "top" },
-  "particles": { "shape": "spark", "count": 18, "size": [3, 5], "opacity": [0.4, 0.9], "colors": ["#FFD86B", "#FFFFFF"], "speed": 0.3, "direction": "drift", "glow": true },
-  "halo": { "shape": "crescent", "repeat": 8, "radius": 1.45, "size": [4, 6], "colors": ["#FFE9A8", "#FFD86B"], "glow": true, "spin": "slow" } }
+{ "format": "drift-skin",
+  "version": 1,
+  "name": "Eid",
+  "motion": "calm",
+  "hangings": {"shape": "emoji", "emoji": ["🌙", "⭐"], "count": 5, "size": [8, 10], "where": "top"},
+  "particles": {"shape": "spark", "count": 18, "size": [3, 5], "opacity": [0.4, 0.9], "colors": ["#FFD86B", "#FFFFFF"], "speed": 0.3, "direction": "drift", "glow": true},
+  "halo": {"shape": "crescent", "repeat": 8, "radius": 1.45, "size": [4, 6], "colors": ["#FFE9A8", "#FFD86B"], "glow": true, "spin": "slow"} }

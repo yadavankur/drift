@@ -87,7 +87,7 @@ object SkinStore {
     /** A built-in seasonal look: Drift's colours with the festival's shapes. */
     fun seasonalSkin(context: Context, f: Festival): Skin? = try {
         val bytes = context.assets.open("seasonal/${f.id}.json").use { SafeZip.readCapped(it, 64 * 1024) }
-        (SkinFile.read(bytes) as? SkinFile.Result.Ok)?.let { Skin.Base.copy(name = "${f.emoji} ${f.title}", decor = it.skin.decor) }
+        (SkinFile.read(bytes) as? SkinFile.Result.Ok)?.let { Skin.Base.copy(name = "${f.emoji} ${f.title}", decor = it.skin.decor, emblem = f.emoji) }
     } catch (e: Throwable) {
         null
     }

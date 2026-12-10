@@ -84,7 +84,10 @@ object SkinFile {
         colors = readable(colors, notes)
         val decor = DecorJson.read(o, notes) { parseColor(it) }
         val (pictures, files) = PicturesJson.read(o, parts, isZip, notes)
-        return Result.Ok(Skin(name = name, colors = colors, author = author, decor = decor, pictures = pictures), notes, files)
+        val emblem = o.opt("emblem")?.let { e ->
+            (e as? String)?.let { EmojiText.clean(it) } ?: run { notes += "emblem should be one emoji"; null }
+        }.orEmpty()
+        return Result.Ok(Skin(name = name, colors = colors, author = author, decor = decor, pictures = pictures, emblem = emblem), notes, files)
     }
 
     /**
@@ -177,6 +180,7 @@ object SkinFile {
             .put("version", VERSION)
             .put("name", skin.name)
         if (skin.author.isNotEmpty()) o.put("author", skin.author)
+        if (skin.emblem.isNotEmpty()) o.put("emblem", skin.emblem)
         o.put(
             "colors", JSONObject()
                 .put("background", formatColor(c.background))

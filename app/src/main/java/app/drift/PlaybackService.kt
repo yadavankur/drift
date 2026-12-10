@@ -108,6 +108,7 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         PlayStats.init(this)
         Scores.init(this)
+        SkinStore.init(this) // the car's cover tiles carry the skin's or season's emblem (#58)
         store = PlaylistStore.get(this)
         car = CarLibrary(this)
 

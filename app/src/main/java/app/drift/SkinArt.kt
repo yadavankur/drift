@@ -171,3 +171,28 @@ internal fun DrawScope.drawCentredPicture(pic: Picture, art: Map<String, ImageBi
     val c = center
     drawPicture(img, pic, Rect(c.x - across / 2, c.y - across / 2, c.x + across / 2, c.y + across / 2))
 }
+
+/** Emoji drawn once into small pictures, then reused every frame (#62). */
+internal object EmojiSprites {
+    private const val SIZE = 96
+    private val cache = HashMap<String, ImageBitmap?>()
+
+    fun get(emoji: String): ImageBitmap? = synchronized(cache) {
+        cache.getOrPut(emoji) { render(emoji, SIZE)?.asImageBitmap() }
+    }
+
+    /** [emoji] centred in a [size] px square bitmap (for the car's tiles too). */
+    fun render(emoji: String, size: Int): Bitmap? = try {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size * 0.8f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val y = size / 2f - (p.ascent() + p.descent()) / 2f
+        c.drawText(emoji, size / 2f, y, p)
+        bmp
+    } catch (e: Throwable) {
+        null
+    }
+}

@@ -1,4 +1,7 @@
-{ "format": "drift-skin", "version": 1, "name": "Mid-Autumn", "motion": "calm",
-  "hangings": { "shape": "circle", "count": 5, "size": [7, 9], "colors": ["#FF8A3D", "#E53935"], "glow": true, "where": "top" },
-  "particles": { "shape": "spark", "count": 16, "size": [2.5, 4.5], "opacity": [0.4, 0.9], "colors": ["#FFE9A8"], "speed": 0.25, "direction": "drift" },
-  "halo": { "shape": "circle", "repeat": 10, "radius": 1.45, "size": [3, 5], "colors": ["#FFE9A8"], "glow": true, "spin": "slow" } }
+{ "format": "drift-skin",
+  "version": 1,
+  "name": "Mid-Autumn",
+  "motion": "calm",
+  "hangings": {"shape": "emoji", "emoji": ["🏮"], "count": 5, "size": [9, 11], "where": "top"},
+  "particles": {"shape": "spark", "count": 16, "size": [2.5, 4.5], "opacity": [0.4, 0.9], "colors": ["#FFE9A8"], "speed": 0.25, "direction": "drift"},
+  "halo": {"shape": "emoji", "emoji": ["🥮", "🌕"], "repeat": 8, "radius": 1.55, "size": [8, 9], "spin": "slow"} }

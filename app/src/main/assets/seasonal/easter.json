@@ -1,3 +1,6 @@
-{ "format": "drift-skin", "version": 1, "name": "Easter", "motion": "calm",
-  "particles": { "shape": "petal", "count": 26, "size": [3, 6], "opacity": [0.5, 0.9], "colors": ["#F8BBD0", "#FFF59D", "#B2F2D8", "#D1C4E9"], "speed": 0.4, "direction": "fall", "spin": true },
-  "halo": { "shape": "drop", "repeat": 8, "radius": 1.45, "size": [5, 7], "colors": ["#F8BBD0", "#FFF59D", "#B2F2D8", "#D1C4E9"], "spin": "slow" } }
+{ "format": "drift-skin",
+  "version": 1,
+  "name": "Easter",
+  "motion": "calm",
+  "particles": {"shape": "petal", "count": 26, "size": [3, 6], "opacity": [0.5, 0.9], "colors": ["#F8BBD0", "#FFF59D", "#B2F2D8", "#D1C4E9"], "speed": 0.4, "direction": "fall", "spin": true},
+  "halo": {"shape": "emoji", "emoji": ["🥚", "🐣", "🌷"], "repeat": 9, "radius": 1.55, "size": [8, 9], "spin": "slow"} }

@@ -19,6 +19,9 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.sin
 
 /**
@@ -32,7 +35,9 @@ import kotlin.math.sin
 enum class ShapeKind(val id: String) {
     Circle("circle"), Ring("ring"), Star("star"), Spark("spark"), Petal("petal"), Drop("drop"),
     Heart("heart"), Crescent("crescent"), Diamond("diamond"), Polygon("polygon"), Rect("rect"),
-    Line("line"), Snowflake("snowflake");
+    Line("line"), Snowflake("snowflake"),
+    /** Any emoji from the phone's own emoji font (#62): diyas, lanterns, pumpkins… */
+    Emoji("emoji");
 
     companion object {
         fun of(id: String): ShapeKind? = entries.firstOrNull { it.id == id }
@@ -53,6 +58,8 @@ data class ShapeStyle(
     val opacityMax: Float = 1f,
     /** A soft halo around each shape. */
     val glow: Boolean = false,
+    /** For [ShapeKind.Emoji]: 1 to 8 emoji, used in turn. */
+    val emoji: List<String> = emptyList(),
 )
 
 enum class Direction(val id: String) { Fall("fall"), Rise("rise"), Drift("drift") }
@@ -182,7 +189,20 @@ internal object DecorJson {
             }
         }
         fun style(key: String, s: JSONObject, defKind: ShapeKind, defSize: Float): ShapeStyle {
-            val kind = pick("$key.shape", s.opt("shape"), defKind, ShapeKind.entries) { it.id }
+            var kind = pick("$key.shape", s.opt("shape"), defKind, ShapeKind.entries) { it.id }
+            val emoji = if (kind != ShapeKind.Emoji) emptyList() else {
+                val v = s.opt("emoji")
+                val raw = when (v) {
+                    is String -> listOf(v)
+                    is JSONArray -> (0 until min(v.length(), 8)).mapNotNull { v.opt(it) as? String }
+                    else -> emptyList()
+                }
+                raw.mapNotNull { e -> EmojiText.clean(e) ?: run { notes += "$key.emoji: \u201C$e\u201D isn't an emoji"; null } }
+            }
+            if (kind == ShapeKind.Emoji && emoji.isEmpty()) {
+                notes += "$key: emoji shapes need \"emoji\": [\"🎃\"]"
+                kind = defKind.takeIf { it != ShapeKind.Emoji } ?: ShapeKind.Circle
+            }
             val (smin, smax) = range("$key.size", s.opt("size"), defSize, 1f, 64f)
             val (omin, omax) = range("$key.opacity", s.opt("opacity"), 1f, 0f, 1f)
             return ShapeStyle(
@@ -191,6 +211,7 @@ internal object DecorJson {
                 colors = colors("$key.colors", s.opt("colors")),
                 sizeMin = smin, sizeMax = smax, opacityMin = omin, opacityMax = omax,
                 glow = bool("$key.glow", s.opt("glow"), false),
+                emoji = emoji,
             )
         }
         fun obj(key: String): JSONObject? {
@@ -276,6 +297,7 @@ internal object DecorJson {
             .put("size", JSONArray().put(n(s.sizeMin)).put(n(s.sizeMax)))
             .put("opacity", JSONArray().put(n(s.opacityMin)).put(n(s.opacityMax)))
             .put("glow", s.glow)
+            .apply { if (s.emoji.isNotEmpty()) put("emoji", JSONArray(s.emoji)) }
         val b = d.backdrop
         if (b != Backdrop()) {
             o.put("backdrop", JSONObject().put("glow", b.glow.id).apply {
@@ -320,6 +342,8 @@ private fun ShapeStyle.colorFor(i: Int, accents: List<Color>): Color {
     val l = colors.ifEmpty { accents }
     return l[i % l.size]
 }
+
+private fun ShapeStyle.emojiFor(i: Int): String? = if (emoji.isEmpty()) null else emoji[i % emoji.size]
 
 private fun ShapeStyle.sizeFor(i: Int): Float = sizeMin + (sizeMax - sizeMin) * rnd(i, 3)
 private fun ShapeStyle.alphaFor(i: Int): Float = opacityMin + (opacityMax - opacityMin) * rnd(i, 5)
@@ -390,12 +414,12 @@ private object Outlines {
                 }
             }
         }
-        ShapeKind.Circle, ShapeKind.Ring -> Path() // drawn as circles
+        ShapeKind.Circle, ShapeKind.Ring, ShapeKind.Emoji -> Path() // drawn another way
     }
 }
 
 /** Draws one shape centred at [c], [r] px across its radius, turned [deg] degrees. */
-internal fun DrawScope.shape(kind: ShapeKind, points: Int, c: Offset, r: Float, deg: Float, color: Color, glow: Boolean) {
+internal fun DrawScope.shape(kind: ShapeKind, points: Int, c: Offset, r: Float, deg: Float, color: Color, glow: Boolean, emoji: String? = null) {
     if (r <= 0.1f || color.alpha <= 0.01f) return
     if (glow) {
         // A soft light that fades out, so it never reads as a button.
@@ -403,6 +427,12 @@ internal fun DrawScope.shape(kind: ShapeKind, points: Int, c: Offset, r: Float, 
         drawCircle(Brush.radialGradient(listOf(color.copy(alpha = color.alpha * 0.35f), Color.Transparent), c, g), g, c)
     }
     when (kind) {
+        ShapeKind.Emoji -> {
+            val img = emoji?.let { EmojiSprites.get(it) } ?: return
+            val s = (r * 2).roundToInt().coerceAtLeast(1)
+            // Emoji stay upright: a tilted pumpkin just looks wrong.
+            drawImage(img, dstOffset = IntOffset((c.x - s / 2f).roundToInt(), (c.y - s / 2f).roundToInt()), dstSize = IntSize(s, s), alpha = color.alpha)
+        }
         ShapeKind.Circle -> drawCircle(color, r, c)
         ShapeKind.Ring -> drawCircle(color, r * 0.85f, c, style = Stroke(width = r * 0.3f))
         else -> {
@@ -441,7 +471,7 @@ internal fun DrawScope.drawBackLayer(d: Decor, accents: List<Color>, clock: Deco
                 val a = (PI / 2 * rnd(k, 8)).toFloat()
                 val pos = Offset(ox + sx * dist * cos(a), oy + sy * dist * sin(a))
                 val col = s.colorFor(i, accents).let { it.copy(alpha = it.alpha * s.alphaFor(k)) }
-                shape(s.kind, s.points, pos, px(s.sizeFor(k)), rnd(k, 9) * 360f + t * 4f, col, s.glow)
+                shape(s.kind, s.points, pos, px(s.sizeFor(k)), rnd(k, 9) * 360f + t * 4f, col, s.glow, s.emojiFor(k))
             }
         }
     }
@@ -459,10 +489,10 @@ internal fun DrawScope.drawBackLayer(d: Decor, accents: List<Color>, clock: Deco
                 if (top) {
                     rotate(swing, pivot = Offset(x, 0f)) {
                         if (g.strings) drawLine(col.copy(alpha = col.alpha * 0.5f), Offset(x, 0f), Offset(x, len), px(1f))
-                        shape(s.kind, s.points, Offset(x, len + r), r, 0f, col, s.glow)
+                        shape(s.kind, s.points, Offset(x, len + r), r, 0f, col, s.glow, s.emojiFor(i))
                     }
                 } else {
-                    shape(s.kind, s.points, Offset(x, size.height - r - px(4f)), r, swing, col, s.glow)
+                    shape(s.kind, s.points, Offset(x, size.height - r - px(4f)), r, swing, col, s.glow, s.emojiFor(i))
                 }
             }
         }
@@ -484,7 +514,7 @@ internal fun DrawScope.drawBackLayer(d: Decor, accents: List<Color>, clock: Deco
             val r = px(s.sizeFor(i)) * boost
             val col = s.colorFor(i, accents).let { it.copy(alpha = (it.alpha * s.alphaFor(i)).coerceIn(0f, 1f)) }
             val deg = if (p.spin) t * 60f * (rnd(i, 10) - 0.5f) + rnd(i, 9) * 360f else 0f
-            shape(s.kind, s.points, Offset(fx * size.width, fy * size.height), r, deg, col, s.glow)
+            shape(s.kind, s.points, Offset(fx * size.width, fy * size.height), r, deg, col, s.glow, s.emojiFor(i))
         }
     }
 }
@@ -516,7 +546,7 @@ internal fun DrawScope.drawFrame(f: Frame, accents: List<Color>, clock: DecorClo
                 Around.Square -> squareSpot(at, dist).let { (p, deg) -> (c + p) to deg }
             }
             val col = s.colorFor(i, accents).let { it.copy(alpha = it.alpha * s.alphaFor(k)) }
-            shape(s.kind, s.points, pos, px(s.sizeFor(k)) * shrink * swell, outward, col, s.glow)
+            shape(s.kind, s.points, pos, px(s.sizeFor(k)) * shrink * swell, outward, col, s.glow, s.emojiFor(k))
         }
     }
 }
@@ -544,9 +574,36 @@ internal fun DrawScope.drawHalo(h: Halo, accents: List<Color>, clock: DecorClock
         val rad = Math.toRadians(a.toDouble()).toFloat()
         val pos = Offset(center.x + dist * cos(rad), center.y + dist * sin(rad))
         val col = s.colorFor(i, accents).let { it.copy(alpha = it.alpha * s.alphaFor(i)) }
-        shape(s.kind, s.points, pos, px(s.sizeFor(i)), a + 90f, col, s.glow)
+        shape(s.kind, s.points, pos, px(s.sizeFor(i)), a + 90f, col, s.glow, s.emojiFor(i))
     }
 }
 
 /** dp to px. */
 private fun DrawScope.px(dp: Float): Float = dp * density
+
+/**
+ * Emoji in skin files (#62): only real emoji get through (pictographs and the joiners, variation
+ * selectors, skin tones, flags and keycaps that build them), at most 16 characters. No letters,
+ * digits or other text, so a skin can't write words on screen.
+ */
+object EmojiText {
+    fun clean(s: String): String? {
+        val t = s.trim()
+        if (t.isEmpty() || t.length > 16) return null
+        var i = 0
+        var picture = false
+        while (i < t.length) {
+            val cp = t.codePointAt(i)
+            i += Character.charCount(cp)
+            val ok = when {
+                cp == 0x200D || cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3 -> true
+                cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F -> true
+                cp in 0x1F1E6..0x1F1FF -> { picture = true; true }
+                Character.getType(cp) == Character.OTHER_SYMBOL.toInt() -> { picture = true; true }
+                else -> false
+            }
+            if (!ok) return null
+        }
+        return if (picture) t else null
+    }
+}

@@ -1,4 +1,7 @@
-{ "format": "drift-skin", "version": 1, "name": "Halloween", "motion": "calm",
-  "hangings": { "shape": "diamond", "count": 9, "size": [5, 7], "colors": ["#FF8A1F", "#8E5CD9"], "where": "top" },
-  "particles": { "shape": "circle", "count": 28, "size": [1.5, 3.5], "opacity": [0.4, 0.9], "colors": ["#FF8A1F", "#B392F0"], "speed": 0.5, "direction": "rise", "glow": true },
-  "halo": { "shape": "petal", "repeat": 10, "radius": 1.4, "size": [5, 7], "colors": ["#FF8A1F"], "spin": "slow" } }
+{ "format": "drift-skin",
+  "version": 1,
+  "name": "Halloween",
+  "motion": "calm",
+  "hangings": {"shape": "emoji", "emoji": ["🎃", "🦇"], "count": 6, "size": [9, 11], "where": "top"},
+  "particles": {"shape": "circle", "count": 28, "size": [1.5, 3.5], "opacity": [0.4, 0.9], "colors": ["#FF8A1F", "#B392F0"], "speed": 0.5, "direction": "rise", "glow": true},
+  "halo": {"shape": "emoji", "emoji": ["🎃", "👻"], "repeat": 8, "radius": 1.55, "size": [8, 9], "spin": "slow"} }

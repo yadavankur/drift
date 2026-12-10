@@ -328,4 +328,25 @@ class SkinFileTest {
             assertFalse(r.skin.pictures.isEmpty)
         }
     }
+
+    // ---------- emoji (#62) ----------
+
+    @Test
+    fun emojiOnlyLetsEmojiThrough() {
+        for (ok in listOf("🎃", "🪔", "🏮", "⭐", "✨", "🇮🇳", "👍🏽", "👨‍👩‍👧", "❤️")) assertEquals(ok, EmojiText.clean(ok))
+        for (bad in listOf("", "A", "hi", "🎃 boo", "123", "http://x", "\u202E🎃", "🎃🎃🎃🎃🎃🎃🎃🎃🎃")) assertEquals(bad, null, EmojiText.clean(bad))
+    }
+
+    @Test
+    fun emojiShapesAndEmblem() {
+        val r = ok(json("""{"format":"drift-skin","version":1,"emblem":"🎄",
+            "halo":{"shape":"emoji","emoji":["🎄","⭐","nope"]},
+            "particles":{"shape":"emoji"}}"""))
+        assertEquals("🎄", r.skin.emblem)
+        assertEquals(listOf("🎄", "⭐"), r.skin.decor.halo!!.style.emoji)
+        assertEquals(ShapeKind.Circle, r.skin.decor.particles!!.style.kind)
+        assertEquals(2, r.notes.size)
+        assertEquals(r.skin, ok(SkinFile.read(SkinFile.canonical(r.skin))).skin)
+        assertEquals("", ok(json("""{"format":"drift-skin","version":1,"emblem":"Hello"}""")).skin.emblem)
+    }
 }

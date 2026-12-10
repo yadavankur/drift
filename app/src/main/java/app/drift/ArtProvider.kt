@@ -30,12 +30,22 @@ class ArtProvider : ContentProvider() {
         private const val TILE = 320
         private const val ART = 512
 
+        /**
+         * The emblem of the skin on show (a seasonal look's 🎄, or a skin's own), added to Drift's
+         * generated tiles (#58). Part of the address, so the car fetches fresh tiles when it changes.
+         */
+        private fun Uri.Builder.emblem(): Uri.Builder {
+            val e = runCatching { SkinStore.shown().emblem }.getOrDefault("")
+            if (e.isNotEmpty()) appendQueryParameter("e", e)
+            return this
+        }
+
         fun uriFor(title: String): Uri =
-            Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("x").appendPath(title).build()
+            Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("x").appendPath(title).emblem().build()
 
         fun uriForTrack(t: Track): Uri =
             Uri.Builder().scheme("content").authority(AUTHORITY)
-                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).build()
+                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).emblem().build()
 
         /**
          * The art the car, lock screen and notification see: when someone other than the first
@@ -44,14 +54,14 @@ class ArtProvider : ContentProvider() {
         fun uriForPlayer(t: Track): Uri {
             val p = Profiles.current.intValue
             val b = Uri.Builder().scheme("content").authority(AUTHORITY)
-                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title)
+                .appendPath("t").appendPath(t.id.toString()).appendPath(t.title).emblem()
             if (p != 0) b.appendQueryParameter("p", p.toString()).appendQueryParameter("i", Profiles.label(p))
             return b.build()
         }
 
         fun uriForList(listId: String, title: String): Uri =
             Uri.Builder().scheme("content").authority(AUTHORITY)
-                .appendPath("l").appendPath(listId).appendPath(title).build()
+                .appendPath("l").appendPath(listId).appendPath(title).emblem().build()
     }
 
     override fun onCreate() = true
@@ -62,14 +72,16 @@ class ArtProvider : ContentProvider() {
         val ctx = context!!
         val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
         val seg = uri.pathSegments
+        // Anyone can ask this provider for art, so the emblem is checked like any skin text.
+        val emblem = uri.getQueryParameter("e")?.let { EmojiText.clean(it) }
         val file = when (seg.firstOrNull()) {
             "t" -> {
-                val base = trackArt(ctx, dir, seg.getOrNull(1)?.toLongOrNull(), seg.getOrNull(2) ?: "♪")
+                val base = trackArt(ctx, dir, seg.getOrNull(1)?.toLongOrNull(), seg.getOrNull(2) ?: "♪", emblem)
                 val p = uri.getQueryParameter("p")?.toIntOrNull()
                 if (p == null || p == 0) base else badged(dir, base, p, uri.getQueryParameter("i") ?: "")
             }
-            "l" -> listArt(ctx, dir, seg.getOrNull(1) ?: "", seg.getOrNull(2) ?: "♪")
-            else -> tile(dir, seg.getOrNull(1) ?: "♪")
+            "l" -> listArt(ctx, dir, seg.getOrNull(1) ?: "", seg.getOrNull(2) ?: "♪", emblem)
+            else -> tile(dir, seg.getOrNull(1) ?: "♪", emblem)
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
@@ -95,8 +107,9 @@ class ArtProvider : ContentProvider() {
         return f
     }
 
-    private fun trackArt(ctx: Context, dir: File, id: Long?, title: String): File =
-        id?.let { embeddedFile(ctx, dir, it) } ?: tile(dir, title)
+    /** A song's own cover (never changed), or Drift's tile for it (which can carry an emblem). */
+    private fun trackArt(ctx: Context, dir: File, id: Long?, title: String, emblem: String? = null): File =
+        id?.let { embeddedFile(ctx, dir, it) } ?: tile(dir, title, emblem)
 
     private fun decodeBounded(bytes: ByteArray): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -155,7 +168,7 @@ class ArtProvider : ContentProvider() {
 
     // ---------- lists & folders ----------
 
-    private fun listArt(ctx: Context, dir: File, listId: String, title: String): File {
+    private fun listArt(ctx: Context, dir: File, listId: String, title: String, emblem: String? = null): File {
         val tracks = try { CarLibrary(ctx).tracksForArt(listId) } catch (e: Exception) { emptyList() }
         val sample = tracks.take(12)
         val sig = Integer.toHexString((listId + sample.joinToString { it.id.toString() }).hashCode())
@@ -163,7 +176,7 @@ class ArtProvider : ContentProvider() {
         if (out.exists()) return out
         val covers = sample.mapNotNull { embeddedFile(ctx, dir, it.id) }.take(2)
         return when (covers.size) {
-            0 -> tile(dir, title)
+            0 -> tile(dir, title, emblem)
             1 -> covers[0]
             else -> {
                 val a = BitmapFactory.decodeFile(covers[0].path)
@@ -197,8 +210,9 @@ class ArtProvider : ContentProvider() {
         tmp.renameTo(file)
     }
 
-    private fun tile(dir: File, title: String): File {
-        val file = File(dir, "v1_" + Integer.toHexString(title.hashCode()) + ".png")
+    private fun tile(dir: File, title: String, emblem: String? = null): File {
+        val tag = if (emblem.isNullOrEmpty()) "" else "_" + Integer.toHexString(emblem.hashCode())
+        val file = File(dir, "v1_" + Integer.toHexString(title.hashCode()) + tag + ".png")
         if (file.exists()) return file
         val bmp = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -217,6 +231,16 @@ class ArtProvider : ContentProvider() {
         }
         val y = TILE / 2f - (text.ascent() + text.descent()) / 2f
         canvas.drawText(initials(title), TILE / 2f, y, text)
+        if (!emblem.isNullOrEmpty()) {
+            // The season's or skin's emblem in the bottom-left corner, on a soft dark disc.
+            val r = TILE * 0.17f
+            val cx = r * 1.25f
+            val cy = TILE - r * 1.25f
+            canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(110, 0, 0, 0) })
+            EmojiSprites.render(emblem, (r * 1.7f).toInt())?.let { e ->
+                canvas.drawBitmap(e, cx - e.width / 2f, cy - e.height / 2f, null)
+            }
+        }
         save(bmp, file)
         return file
     }

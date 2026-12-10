@@ -77,6 +77,10 @@ class SeasonalTest {
             val decor = (r as SkinFile.Result.Ok).skin.decor
             assertEquals(MotionLevel.Calm, decor.motion)
             assertTrue(r.skin.pictures.isEmpty)
+            // Every look carries at least one emoji (#62).
+            val styles = listOfNotNull(decor.particles?.style, decor.halo?.style, decor.hangings?.style, decor.corners?.style, decor.frame?.style)
+            assertTrue(f.id, styles.any { it.kind == ShapeKind.Emoji && it.emoji.isNotEmpty() })
+            assertTrue(EmojiText.clean(f.emoji) != null)
         }
     }
 }

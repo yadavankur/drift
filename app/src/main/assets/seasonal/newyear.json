@@ -1,3 +1,6 @@
-{ "format": "drift-skin", "version": 1, "name": "New Year", "motion": "calm",
-  "particles": { "shape": "rect", "count": 60, "size": [2.5, 4.5], "opacity": [0.6, 1], "colors": ["#FFD86B", "#FF7A45", "#6FE3D0", "#B392F0", "#FFFFFF"], "speed": 0.9, "direction": "fall", "spin": true, "react": "beat" },
-  "halo": { "shape": "spark", "repeat": 12, "radius": 1.5, "size": [4, 7], "colors": ["#FFD86B", "#FFFFFF"], "glow": true, "spin": "beat" } }
+{ "format": "drift-skin",
+  "version": 1,
+  "name": "New Year",
+  "motion": "calm",
+  "particles": {"shape": "rect", "count": 60, "size": [2.5, 4.5], "opacity": [0.6, 1], "colors": ["#FFD86B", "#FF7A45", "#6FE3D0", "#B392F0", "#FFFFFF"], "speed": 0.9, "direction": "fall", "spin": true, "react": "beat"},
+  "halo": {"shape": "emoji", "emoji": ["🎆", "✨", "🎇"], "repeat": 9, "radius": 1.55, "size": [8, 9], "spin": "beat"} }

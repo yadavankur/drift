@@ -41,6 +41,8 @@ data class Skin(
     val decor: Decor = Decor(),
     /** Optional images (only from a .driftskin zip). */
     val pictures: SkinPictures = SkinPictures(),
+    /** One emoji that marks the skin in the car, on Drift's own cover tiles (#58). */
+    val emblem: String = "",
 ) {
     companion object {
         /** Drift's own look, always there, and the fallback for any skin that can't be used. */
