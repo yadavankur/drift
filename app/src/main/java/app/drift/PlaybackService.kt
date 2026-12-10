@@ -80,13 +80,7 @@ class PlaybackService : MediaLibraryService() {
                     Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat_all
                     else -> R.drawable.ic_repeat_off
                 }),
-            button(profileCmd, "Listening: ${Profiles.label()} (tap to switch)",
-                when (Profiles.current.intValue) {
-                    1 -> R.drawable.ic_profile_2
-                    2 -> R.drawable.ic_profile_3
-                    Profiles.GUEST -> R.drawable.ic_profile_guest
-                    else -> R.drawable.ic_profile_1
-                }),
+            // (No listener button: the Profiles tab does that now, #55.)
             // Last, so on most car screens it lands in the ⋯ overflow (#54).
             button(flagCmd, if (flagged) "Unflag" else "Flag for later",
                 if (flagged) R.drawable.ic_flag else R.drawable.ic_flag_border),
@@ -372,7 +366,7 @@ class PlaybackService : MediaLibraryService() {
             }
             refreshLayout()
             session?.let { s ->
-                for (id in listOf("root", "tab:foryou", "tab:playlists", "profiles")) {
+                for (id in listOf("root", "tab:profiles", "tab:foryou", "tab:playlists")) {
                     s.notifyChildrenChanged(id, Int.MAX_VALUE, null)
                 }
             }

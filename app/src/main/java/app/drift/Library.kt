@@ -102,7 +102,9 @@ fun Track.toMediaItem(): MediaItem =
         .setMediaId(id.toString())
         .setUri(uri)
         .setMediaMetadata(
-            MediaMetadata.Builder().setTitle(title).setArtist(carSubtitle())
+            // ☰ after the title when the song is in any of your lists (#55): which ones doesn't matter here.
+            MediaMetadata.Builder().setTitle(if (PlaylistStore.peek()?.playlistNamesFor(key)?.isNotEmpty() == true) "$title  ☰" else title)
+                .setArtist(carSubtitle())
                 .setArtworkUri(ArtProvider.uriForPlayer(this))
                 .setExtras(Bundle().apply { putString("key", key) })
                 .build()

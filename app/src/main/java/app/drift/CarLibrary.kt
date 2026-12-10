@@ -18,12 +18,22 @@ class CarLibrary(private val context: Context) {
     fun root(): MediaItem = node("root", "Drift", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
 
     fun children(parentId: String): List<MediaItem> = when {
+        // Three tabs with icons (#55): Profiles first, For you, Lists.
         parentId == "root" -> listOf(
-            // Three tabs (8 Dec): For you, your Lists, and Profiles (listeners + everyone else's lists).
-            node("tab:foryou", "For you", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-            node("tab:playlists", "Lists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
-            node("tab:profiles", "Profiles", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+            tab("tab:profiles", "Profiles", R.drawable.ic_tab_profiles),
+            tab("tab:foryou", "For you", R.drawable.ic_tab_foryou),
+            tab("tab:playlists", "Lists", R.drawable.ic_tab_lists),
         )
+        // One tile per listener. Opening one switches to them (the song keeps playing) and shows their lists.
+        parentId == "tab:profiles" -> (0 until Profiles.COUNT).map { profileNode(it) }
+        parentId.startsWith("profile:") -> {
+            val i = parentId.removePrefix("profile:").toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT }
+            if (i != null && i != Profiles.current.intValue) Profiles.switchTo(context, i)
+            buildList {
+                if (!Profiles.isGuest()) add(shuffleItem("mine", "Shuffle all my lists"))
+                store.playlists.filter { it.isMine }.forEach { add(listNode("pl:${it.id}", it.name)) }
+            }
+        }
         parentId == "tab:foryou" -> buildList {
             add(shuffleItem("all", "Shuffle all"))
             add(listNode("pl:${Profiles.favId()}", "Favourites"))
@@ -32,15 +42,10 @@ class CarLibrary(private val context: Context) {
             add(listNode("auto:history", "History"))
             if (Flags.list(context).isNotEmpty()) add(listNode("auto:flagged", "Flagged"))
         }
-        parentId == "profiles" -> (0 until Profiles.COUNT).map { i -> profileItem(i) }
-        // Yours first, with one shuffle across all of them; everyone else's in a folder (#53).
+        // Yours, with one shuffle across all of them, then everyone else's (#55).
         parentId == "tab:playlists" -> buildList {
             if (!Profiles.isGuest()) add(shuffleItem("mine", "Shuffle all my lists"))
-            store.playlists.filter { it.isMine && !it.isFavourites }.forEach { add(listNode("pl:${it.id}", it.name)) }
-        }
-        // Profiles: a button per listener (switch + shuffle), then everyone else's lists, under headings.
-        parentId == "tab:profiles" -> buildList {
-            (0 until Profiles.COUNT).forEach { add(grouped(profileItem(it), "Listeners")) }
+            store.playlists.filter { it.isMine && !it.isFavourites }.forEach { add(grouped(listNode("pl:${it.id}", it.name), "My lists")) }
             store.playlists.filter { !it.isMine && !it.isFavourites }.forEach { p ->
                 val who = p.ownerIndex?.let { Profiles.name(it) } ?: "No owner"
                 add(grouped(listNode("pl:${p.id}", p.name, who), "Others' lists"))
@@ -150,7 +155,7 @@ class CarLibrary(private val context: Context) {
         if (id == "others") return node("others", "Others' lists", null, playable = false, type = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
         if (id == "profiles") return node("profiles", "Listening: ${Profiles.label()}", "Tap to switch", playable = false,
             type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
-        if (id.startsWith("profile:")) return id.removePrefix("profile:").toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT }?.let { profileItem(it) }
+        if (id.startsWith("profile:")) return id.removePrefix("profile:").toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT }?.let { profileNode(it) }
         val sep = id.lastIndexOf("::")
         if (sep > 0) {
             val t = id.substring(sep + 2).toLongOrNull()?.let { Catalog.byId(context)[it] } ?: return null
@@ -174,13 +179,48 @@ class CarLibrary(private val context: Context) {
         return subs + direct
     }
 
-    private fun listNode(id: String, title: String, who: String? = null): MediaItem {
-        val n = tracksFor(id).size
-        val count = if (n == 1) "1 track" else "$n tracks"
-        // Browsable only: opening a list never interrupts what's playing.
-        return node(id, title, if (who != null) "$who · $count" else count, playable = false,
-            type = MediaMetadata.MEDIA_TYPE_PLAYLIST)
+    private fun listNode(id: String, title: String, who: String? = null): MediaItem =
+        // Browsable only: opening a list never interrupts what's playing. No track counts (#55).
+        node(id, title, who, playable = false, type = MediaMetadata.MEDIA_TYPE_PLAYLIST)
+
+    /** A top tab: its icon, and tiles (not rows) for Profiles and For you. */
+    private fun tab(id: String, title: String, icon: Int): MediaItem {
+        val extras = Bundle()
+        if (id != "tab:playlists") {
+            extras.putInt(androidx.media3.session.MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                androidx.media3.session.MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM)
+            extras.putInt(androidx.media3.session.MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                androidx.media3.session.MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM)
+        }
+        return MediaItem.Builder()
+            .setMediaId(id)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                    .setArtworkUri(android.net.Uri.parse("android.resource://${context.packageName}/$icon"))
+                    .setExtras(extras)
+                    .build()
+            )
+            .build()
     }
+
+    /** A listener tile: browsable, so opening it never touches what's playing. */
+    private fun profileNode(i: Int): MediaItem =
+        MediaItem.Builder()
+            .setMediaId("profile:$i")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(Profiles.label(i) + if (i == Profiles.current.intValue) " ✓" else "")
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
+                    .setArtworkUri(ArtProvider.uriFor(Profiles.name(i)))
+                    .build()
+            )
+            .build()
 
     /** Puts an item under a heading in the car's list (items with the same heading must be together). */
     private fun grouped(item: MediaItem, heading: String): MediaItem {

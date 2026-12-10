@@ -110,8 +110,9 @@ fun TrackMenu(
                     // The full details: every artist, the album tag and the folder.
                     val more = listOfNotNull(
                         track.artist.takeIf { it.isNotBlank() && it != track.subtitle.substringBefore(" (").substringBefore(" /") }?.let { "Artists: $it" },
-                        track.album.takeIf { it.isNotBlank() }?.let { "Album: $it" },
-                        track.folder.trim('/').takeIf { it.isNotBlank() }?.let { "Folder: $it" },
+                        // Not again if the line above already shows it.
+                        track.album.takeIf { it.isNotBlank() && !track.subtitle.contains("($it)") }?.let { "Album: $it" },
+                        track.folder.trim('/').takeIf { it.isNotBlank() && !track.subtitle.contains("/${it.substringAfterLast('/')}/") }?.let { "Folder: $it" },
                     )
                     more.forEach { Text(it, color = Mist.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
