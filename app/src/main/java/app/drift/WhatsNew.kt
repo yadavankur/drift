@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.47", listOf("📼 Skins can pick a Now Playing layout: Tape deck, Glass, Orbit or Brutal", "🔤 Skins can use three new fonts: Orbitron, Cinzel and Bebas Neue", "Sample skins for each layout")),
         Release("0.46", listOf("❓ Help pages inside Drift: tap your circle → Help", "Short guides to shuffle, lists, the car, music servers, sharing and skins")),
         Release("0.45", listOf("👋 A short tour on first launch: shuffle, Lists, the listener circle and Now Playing, one at a time", "Skip it any time; replay it from the settings for the bold")),
         Release("0.44", listOf("📶 Sharing on Wi-Fi has a clearer notification: its own icon, address, code, who's listening, when it stops, and Stop", "☁ Songs streamed from a music server say so on the lock screen, notification and car")),

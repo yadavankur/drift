@@ -323,8 +323,8 @@ fun GlassLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
     val decor = LocalSkin.current.decor
     val accents = BandColors
     SkinStage(state, motion) { glow ->
-        // The song's art, huge and blurred, behind everything.
-        BoxWithConstraints(Modifier.matchParentSize()) {
+        // The song's art, huge and blurred, behind everything (blur needs Android 12; older phones skip it).
+        if (android.os.Build.VERSION.SDK_INT >= 31) BoxWithConstraints(Modifier.matchParentSize()) {
             val big = maxOf(maxWidth, maxHeight)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 TrackArt(state.track.title, big, corner = 0.dp, art = state.track.art, modifier = Modifier.blur(48.dp).graphicsLayer { alpha = 0.55f })
