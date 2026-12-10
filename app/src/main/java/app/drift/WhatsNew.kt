@@ -25,7 +25,11 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
-        Release("0.35", listOf("Music servers: play from Navidrome / Subsonic on your PC or NAS", "Logins encrypted on the phone, HTTPS only, never in backups", "Recently played server songs keep playing offline", "♥ server songs kept on the phone (Wi-Fi), with proper fades", "Server covers; song lists refresh daily; unplayable songs are skipped", "Jellyfin servers too", "Stream on mobile data switch; server copies of phone songs hidden", "Share on Wi-Fi: others listen in a browser with a code", "Both live in the settings for the bold, off until you switch them on")),
+        Release("0.39", listOf("Music servers: play from Navidrome / Subsonic on your PC or NAS", "Logins encrypted on the phone, HTTPS only, never in backups", "Recently played server songs keep playing offline", "♥ server songs kept on the phone (Wi-Fi), with proper fades", "Server covers; song lists refresh daily; unplayable songs are skipped", "Jellyfin servers too", "Stream on mobile data switch; server copies of phone songs hidden", "Share on Wi-Fi: others listen in a browser with a code", "Both live in the settings for the bold, off until you switch them on")),
+        Release("0.38.1", listOf("Each listener has their own Balanced or Strict shuffle (you: Balanced, the others: Strict)", "Gentle is gone: it barely changed anything")),
+        Release("0.38", listOf("Skins can draw shapes: snow, embers, petals, stars, mandalas, halos", "Shapes move with the music and calm down when Animations is off", "Sample skins: Winter Solstice and Diwali")),
+        Release("0.37", listOf("🎨 Skins: load a skin file for your profile (colours for now)", "Try a skin before keeping it; Back to Drift any time", "Backups include skins and handle damaged files safely")),
+        Release("0.36", listOf("Now Playing rebuilt underneath, ready for skins; it looks the same")),
         Release("0.35", listOf("Groundwork for skins: Drift looks exactly the same for now")),
         Release("0.34", listOf("Car: Profiles first, tiles and tab icons; switching keeps the song playing", "Car: ☰ after a song's title when it's in one of your lists", "Song menu no longer shows the album twice")),
         Release("0.33", listOf("Tapping a song never turns shuffle off: only 🔀 does", "Car: three tabs, For you, Lists and Profiles", "Profiles: switch listener in one tap; everyone else's lists live there")),

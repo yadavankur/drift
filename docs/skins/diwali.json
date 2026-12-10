@@ -1,0 +1,20 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Diwali",
+  "author": "Drift",
+  "colors": {
+    "background": "#1A0B12",
+    "surface": "#2A1420",
+    "accent": "#FFB347",
+    "accent2": "#FF6B3D",
+    "accent3": "#FFD86B",
+    "textLo": "#C9A99A",
+    "textHi": "#FFF3E6"
+  },
+  "backdrop": { "glow": "fixed", "glowColors": ["#8A3B12", "#5A1A3A"], "gradient": ["#2A0F14", "#12060A"] },
+  "particles": { "shape": "circle", "count": 50, "size": [1.5, 3.5], "opacity": [0.4, 1], "colors": ["#FFB347", "#FFD86B", "#FF8A3D"], "speed": 0.8, "direction": "rise", "glow": true, "react": "beat" },
+  "hangings": { "shape": "diamond", "count": 9, "size": [5, 7], "colors": ["#FFB347", "#FF6B3D", "#FFD86B"], "glow": true, "where": "top" },
+  "frame": { "shape": "petal", "repeat": 32, "rings": 2, "radius": 1.1, "size": [10, 14], "colors": ["#FFB347", "#FF6B3D"], "spin": "beat" },
+  "halo": { "shape": "drop", "repeat": 10, "radius": 1.4, "size": [5, 7], "colors": ["#FFD86B", "#FF8A3D"], "glow": true, "spin": "slow" }
+}

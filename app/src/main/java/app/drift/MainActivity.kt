@@ -10,6 +10,7 @@ import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaController
@@ -27,6 +28,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         Backup.checkFresh(this) // before anything creates Drift's files
         LastQueue.init(this)
+        SkinStore.init(this) // each listener's skin (#24); a broken one falls back to Drift's look
         Timers.schedule(this) // shows and re-arms any wake-up
         Features.load(this)
         // Music servers (#56): refresh song lists (daily, Wi-Fi) and the offline ♥ copies, in the background.
@@ -34,8 +36,11 @@ class MainActivity : FragmentActivity() {
         Thread { runCatching { Remote.autoRefresh(app) } }.start()
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
-            DriftTheme {
-                DriftApp(controllerState.value)
+            DriftTheme(SkinStore.shown()) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    DriftApp(controllerState.value)
+                    SkinHost()
+                }
             }
         }
     }
@@ -92,6 +97,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        SkinStore.guard(this, on = false) // stopping normally: the skin on screen was fine
         // Once a day, refresh the automatic backup in Download/Drift (survives an uninstall).
         val app = applicationContext
         Thread { Backup.autoBackup(app) }.start()

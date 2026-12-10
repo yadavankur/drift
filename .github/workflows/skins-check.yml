@@ -7,6 +7,9 @@ on:
     branches: [skins]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   same:
     runs-on: ubuntu-latest
@@ -34,6 +37,25 @@ jobs:
           cp -r ../base/app/src/test/snapshots/. app/src/test/snapshots/
           ls app/src/test/snapshots/images
           gradle verifyPaparazziDebug --tests 'app.drift.Screens'
+
+      - name: Render the sample skins (to look at, not compared)
+        if: always()
+        working-directory: head
+        run: gradle recordPaparazziDebug --tests 'app.drift.SkinShots'
+
+      - name: Keep the renders in docs/skins/shots
+        if: always()
+        working-directory: head
+        run: |
+          mkdir -p docs/skins/shots
+          for f in app/src/test/snapshots/images/*SkinShots*.png; do
+            n=$(basename "$f"); cp "$f" "docs/skins/shots/${n##*_}"
+          done
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add docs/skins/shots
+          git commit -m "Skin renders [skip ci]" || exit 0
+          git push
 
       - name: Why
         if: failure()

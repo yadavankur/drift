@@ -185,10 +185,16 @@ fun TuningScreen(
             }
 
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Preset("Gentle", rules == Rules.Gentle.copy(plain = rules.plain)) { onChange(Rules.Gentle) }
-                Preset("Balanced", rules == Rules.Balanced.copy(plain = rules.plain)) { onChange(Rules.Balanced) }
-                Preset("Strict", rules == Rules.Strict.copy(plain = rules.plain)) { onChange(Rules.Strict) }
+                // Presets only set the learning; this listener's transitions stay as they are.
+                fun learn(p: Rules) = p.copy(plain = rules.plain, fades = rules.fades, maxFadeSec = rules.maxFadeSec,
+                    overlapSec = rules.overlapSec, seamDb = rules.seamDb, maxOverlapSec = rules.maxOverlapSec)
+                Preset("Balanced", rules == learn(Rules.Balanced)) { onChange(learn(Rules.Balanced)) }
+                Preset("Strict", rules == learn(Rules.Strict)) { onChange(learn(Rules.Strict)) }
             }
+            Text(
+                "Learning settings are ${Profiles.label()}'s own. Transitions below are shared by everyone.",
+                color = Mist, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
+            )
 
             Section("Listening")
             Dial("Finish boost", "+${pct(rules.finishBoost)} per finish", (rules.finishBoost * 100).toFloat(), 0f..25f, 1f,
