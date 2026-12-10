@@ -13,8 +13,8 @@ android {
         applicationId = "app.drift"
         minSdk = 26
         targetSdk = 34
-        versionCode = 55
-        versionName = "0.45.0"
+        versionCode = 56
+        versionName = "0.46.0"
     }
 
     // A fixed key so every build installs as an update over the last one.
@@ -73,6 +73,8 @@ dependencies {
     implementation("androidx.media3:media3-database:1.4.1")
     // QR code of the sharing address (#60).
     implementation("com.google.zxing:core:3.5.3")
+    // Help pages (#65): bundled HTML served to a locked-down WebView.
+    implementation("androidx.webkit:webkit:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // real JSON for unit tests (Android's is a stub)

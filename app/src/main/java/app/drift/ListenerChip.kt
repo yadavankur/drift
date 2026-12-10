@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -203,6 +204,7 @@ fun ListenerSheet(
     onDismiss: () -> Unit,
     onServers: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    onHelp: (() -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Always in Drift's own look, so no skin can hide the way back (#24).
@@ -282,6 +284,8 @@ fun ListenerSheet(
                     if (ShareServer.state.value != null) "Sharing on Wi-Fi (on)" else "Share on Wi-Fi", onClick = onShare)
                 SheetRow(Icons.Rounded.Shuffle, "Plain random shuffle", checked = plainShuffle, onClick = onTogglePlain)
                 SheetRow(Icons.Rounded.AutoAwesome, "Animations", checked = animations, onClick = onToggleAnimations)
+                // Help pages bundled with Drift (#65).
+                if (onHelp != null) SheetRow(Icons.AutoMirrored.Rounded.HelpOutline, "Help", onClick = onHelp)
             }
             Spacer(Modifier.height(12.dp))
             // Skins (#24): each listener's own look. Guest shows the first listener's.

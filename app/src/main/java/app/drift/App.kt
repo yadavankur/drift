@@ -1545,6 +1545,7 @@ internal fun Header(
     }
     var servers by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    var help by remember { mutableStateOf(false) }
     if (menu) {
         ListenerSheet(
             names = profileNames,
@@ -1563,8 +1564,10 @@ internal fun Header(
             onServers = if (currentProfile != Profiles.GUEST && Features.servers.value) ({ menu = false; servers = true }) else null,
             // Sharing this phone's music on Wi-Fi (bold setting); not for Guest either.
             onShare = if (currentProfile != Profiles.GUEST && Features.share.value) ({ menu = false; sharing = true }) else null,
+            onHelp = { menu = false; help = true },
         )
     }
+    if (help) HelpScreen(onClose = { help = false })
     if (servers) ServersDialog(onChanged = { Catalog.invalidate(); onRescan() }, onDismiss = { servers = false })
     if (sharing) ShareDialog(onDismiss = { sharing = false })
 }
