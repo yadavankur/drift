@@ -319,6 +319,18 @@ fun TuningScreen(
                     colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
                 )
             }
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Remote control", color = TextHi)
+                    Text("Pair your phones once, then use one to control what another is playing (on the same Wi-Fi, or over Tailscale). Adds \"Remote control\" to the listener sheet.",
+                        color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = Features.remote.value,
+                    onCheckedChange = { Features.setRemote(ctx, it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                )
+            }
 
             Section("Tour")
             Row(

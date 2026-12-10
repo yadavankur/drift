@@ -88,7 +88,8 @@ object ShareServer {
         return key to cert
     }
 
-    private fun sslContext(): Pair<SSLContext, String> {
+    /** Also used by the remote control (#67): the same key, so one fingerprint per phone. */
+    internal fun sslContext(): Pair<SSLContext, String> {
         val (key, cert) = keyEntry()
         val km = object : X509ExtendedKeyManager() {
             override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?) = null

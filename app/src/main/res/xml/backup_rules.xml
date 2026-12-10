@@ -3,6 +3,8 @@
 <full-backup-content>
     <exclude domain="file" path="secrets.bin" />
         <exclude domain="file" path="share_clients.bin" />
+        <exclude domain="file" path="remote_controllers.bin" />
+        <exclude domain="file" path="remote_hosts.bin" />
     <exclude domain="file" path="secrets.bin.tmp" />
     <exclude domain="file" path="stream-cache/" />
     <exclude domain="database" path="." />

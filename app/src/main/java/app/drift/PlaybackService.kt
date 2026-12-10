@@ -54,6 +54,117 @@ class PlaybackService : MediaLibraryService() {
         return Catalog.byId(this)[id]
     }
 
+    /**
+     * Remote control (#67): another paired Drift phone controls this one. Same paths as the car and
+     * the notification, so a remote skip teaches the shuffle exactly like a skip here. Main thread.
+     */
+    private val remoteControls = object : RemoteHost.Controls {
+        private val audio get() = getSystemService(android.media.AudioManager::class.java)
+
+        override fun state(): org.json.JSONObject {
+            val o = org.json.JSONObject().put("listener", Profiles.label())
+            val am = audio
+            if (am != null) {
+                o.put("vol", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+                o.put("volMax", am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC))
+            }
+            val p = session?.player ?: return o.put("idle", true)
+            val item = p.currentMediaItem ?: return o.put("idle", true)
+            val md = p.mediaMetadata
+            val t = currentTrack()
+            return o.put("idle", false)
+                .put("title", md.title?.toString() ?: t?.title.orEmpty())
+                .put("sub", (md.artist ?: md.subtitle)?.toString() ?: t?.subtitle.orEmpty())
+                .put("art", t?.id ?: -1L)
+                .put("key", item.mediaId)
+                .put("playing", p.isPlaying)
+                .put("pos", p.currentPosition.coerceAtLeast(0L))
+                .put("dur", p.duration.takeIf { it > 0 } ?: 0L)
+                .put("shuffle", p.shuffleModeEnabled)
+                .put("repeat", p.repeatMode)
+                .put("fav", t?.let { store.isFavourite(it) } == true)
+                .put("source", LastQueue.playing.value.orEmpty())
+        }
+
+        override fun command(action: String, value: Long): Boolean {
+            val p = session?.player ?: return false
+            when (action) {
+                "play" -> play(p)
+                "pause" -> p.pause()
+                "toggle" -> if (p.isPlaying) p.pause() else play(p)
+                "next" -> p.seekToNext()
+                "prev" -> p.seekToPrevious()
+                "seek" -> {
+                    val d = p.duration
+                    p.seekTo(if (d > 0) value.coerceIn(0L, d - 500) else value.coerceAtLeast(0L))
+                }
+                "back10" -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0))
+                "fwd10" -> {
+                    val d = p.duration
+                    val target = p.currentPosition + 10_000
+                    p.seekTo(if (d > 0) target.coerceAtMost(d - 500) else target)
+                }
+                "shuffle" -> p.shuffleModeEnabled = !p.shuffleModeEnabled
+                "repeat" -> p.repeatMode = when (p.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                "fav" -> currentTrack()?.let { store.toggleFavourite(it) }
+                "vol" -> audio?.let { am ->
+                    val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                    am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, value.toInt().coerceIn(0, max), 0)
+                }
+                else -> return false
+            }
+            refreshLayout()
+            return true
+        }
+
+        /** Play; with nothing loaded, carry on with the saved queue (like the car). */
+        private fun play(p: Player) {
+            if (p.mediaItemCount == 0) {
+                (localPlayer as? LoopAwarePlayer)?.let { resumeSaved(it) }
+                return
+            }
+            if (p.playbackState == Player.STATE_IDLE) p.prepare()
+            p.play()
+        }
+
+        override fun browse(id: String): org.json.JSONArray {
+            val a = org.json.JSONArray()
+            car.children(id).take(500).forEach { m ->
+                val md = m.mediaMetadata
+                a.put(org.json.JSONObject()
+                    .put("id", m.mediaId)
+                    .put("t", md.title?.toString().orEmpty())
+                    .put("s", (md.artist ?: md.subtitle)?.toString().orEmpty())
+                    .put("b", md.isBrowsable == true)
+                    .put("p", md.isPlayable == true))
+            }
+            return a
+        }
+
+        override fun play(id: String): Boolean {
+            val p = session?.player ?: return false
+            val plan = car.plan(id) ?: return false
+            LastQueue.setSource(this@PlaybackService, plan.name)
+            // Only the 🔀 button turns shuffle off; a tap keeps your setting (as in the car).
+            plan.shuffle?.let { p.shuffleModeEnabled = it }
+            val items = plan.tracks.map { it.toMediaItem() }
+            val lp = localPlayer as? LoopAwarePlayer
+            val start = when {
+                plan.shuffle == true -> lp?.weightedStart(items) ?: 0
+                plan.start < 0 -> if (p.shuffleModeEnabled) lp?.weightedStart(items) ?: 0 else 0
+                else -> plan.start
+            }
+            p.setMediaItems(items, start, C.TIME_UNSET)
+            p.prepare()
+            p.play()
+            return true
+        }
+    }
+
     private fun layout(): ImmutableList<CommandButton> {
         val p = session?.player
         val fav = currentTrack()?.let { store.isFavourite(it) } == true
@@ -393,6 +504,8 @@ class PlaybackService : MediaLibraryService() {
         }
         profileListener?.let { Profiles.addListener(it) }
         localPlayer = player
+        // Remote control (#67): listens only if switched on in the settings for the bold.
+        RemoteHost.attach(this, remoteControls)
 
         // Chromecast: when a cast session starts (Cast button or Android's output switcher),
         // the music moves to the TV; when it ends, it comes back to the phone where it left off.
@@ -569,6 +682,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        RemoteHost.detach()
         timerHandler.removeCallbacksAndMessages(null)
         Timers.sleepEnds.value = null
         castPlayer?.setSessionAvailabilityListener(null)

@@ -25,6 +25,8 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.50", listOf("📲 Get songs: copy songs from a paired Drift phone that you don't have yet", "Music servers → the phone → Get songs. Pick what you want; copies go to Music/Drift, Wi-Fi only")),
+        Release("0.49", listOf("📱 Remote control: pair your phones once, then control the one that's playing from another", "Play, pause, skip, seek, ♥, volume and lists; works over Wi-Fi, or anywhere with Tailscale", "Off until you switch it on in the settings for the bold")),
         Release("0.48", listOf("👤 First launch asks: just me, or family? Names your listeners before the tour", "\"Just me\" hides the other listeners, in the app and the car; switch back in the settings for the bold")),
         Release("0.47", listOf("📼 Skins can pick a Now Playing layout: Tape deck, Glass, Orbit or Brutal", "🔤 Skins can use three new fonts: Orbitron, Cinzel and Bebas Neue", "Sample skins for each layout")),
         Release("0.46", listOf("❓ Help pages inside Drift: tap your circle → Help", "Short guides to shuffle, lists, the car, music servers, sharing and skins")),

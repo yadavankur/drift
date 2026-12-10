@@ -56,6 +56,7 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var askTrust by remember { mutableStateOf<Pair<Remote.Server, X509Certificate>?>(null) }
     var pendingSecret by remember { mutableStateOf("") }
+    var getFrom by remember { mutableStateOf<Remote.Server?>(null) }
 
     fun counts(s: Remote.Server) = Remote.tracks(context).count { it.key.startsWith("srv:${s.id}:") }
 
@@ -137,6 +138,11 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
         return
     }
 
+    getFrom?.let { s ->
+        GetSongsDialog(s, onChanged = onChanged, onDismiss = { getFrom = null })
+        return
+    }
+
     if (adding) {
         AddServerDialog(
             busy = busy,
@@ -181,6 +187,10 @@ fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                                     }
                                 }
                             }) { Text("Refresh", color = Foam) }
+                            // Copy the other phone's songs that aren't here (#66).
+                            if (s.type == Remote.DRIFT) TextButton(enabled = busy == null, onClick = { getFrom = s }) {
+                                Text("Get songs", color = Coral)
+                            }
                             TextButton(enabled = busy == null, onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { Remote.remove(context, s.id) }
