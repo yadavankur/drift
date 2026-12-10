@@ -174,4 +174,70 @@ class SkinFileTest {
         assertEquals(null, SkinFile.parseColor("FF7A45"))
         assertEquals(null, SkinFile.parseColor("#GG7A45"))
     }
+
+    /** Every sample skin on the website reads cleanly, with nothing to fix. */
+    @Test
+    fun sampleSkinsAreClean() {
+        val files = File("../docs/skins").listFiles { f -> f.name.endsWith(".json") }.orEmpty()
+        assertTrue(files.isNotEmpty())
+        for (f in files) {
+            val r = ok(SkinFile.read(f.readBytes()))
+            assertTrue("${f.name}: ${r.notes}", r.notes.isEmpty())
+            assertEquals(f.name, r.skin, ok(SkinFile.read(SkinFile.canonical(r.skin))).skin)
+        }
+    }
+
+    @Test
+    fun shapesRoundTrip() {
+        val r = ok(json("""{"format":"drift-skin","version":1,"name":"S","motion":"calm",
+            "backdrop":{"glow":"off","gradient":["#101010","#000000"]},
+            "particles":{"shape":"star","points":7,"count":12,"size":[2,5],"opacity":0.5,"speed":1.25,"direction":"drift","spin":true,"react":"bass"},
+            "frame":{"shape":"diamond","repeat":20,"rings":3,"around":"square","spin":"beat"},
+            "halo":{"shape":"ring","repeat":6},
+            "hangings":{"shape":"heart","where":"both","strings":false},
+            "corners":{"shape":"crescent","where":["topLeft","bottomRight"]}}"""))
+        assertTrue(r.notes.toString(), r.notes.isEmpty())
+        val d = r.skin.decor
+        assertEquals(MotionLevel.Calm, d.motion)
+        assertEquals(ShapeKind.Star, d.particles!!.style.kind)
+        assertEquals(7, d.particles!!.style.points)
+        assertEquals(Around.Square, d.frame!!.around)
+        assertEquals(setOf(Corner.TopLeft, Corner.BottomRight), d.corners!!.where)
+        assertTrue(d.hangings!!.top && d.hangings!!.bottom)
+        assertEquals(r.skin, ok(SkinFile.read(SkinFile.canonical(r.skin))).skin)
+    }
+
+    @Test
+    fun shapesAreClamped() {
+        val r = ok(json("""{"format":"drift-skin","version":1,
+            "particles":{"count":100000,"size":999,"speed":-5,"opacity":[3,-1]},
+            "frame":{"repeat":100000,"rings":50,"radius":9},
+            "halo":{"repeat":-3},
+            "corners":{"count":1000}}"""))
+        val d = r.skin.decor
+        assertEquals(150, d.particles!!.count)
+        assertEquals(64f, d.particles!!.style.sizeMax)
+        assertEquals(0f, d.particles!!.speed)
+        assertEquals(0f, d.particles!!.style.opacityMin)
+        assertEquals(1f, d.particles!!.style.opacityMax)
+        assertEquals(3, d.frame!!.rings)
+        assertTrue(d.frame!!.rings * d.frame!!.repeat <= 120)
+        assertEquals(1.4f, d.frame!!.radius)
+        assertEquals(3, d.halo!!.repeat)
+        assertEquals(12, d.corners!!.count)
+    }
+
+    @Test
+    fun wrongShapeValuesGetDefaultsWithNotes() {
+        val r = ok(json("""{"format":"drift-skin","version":1,
+            "particles":{"shape":"dragon","direction":"sideways","count":"lots","colors":["#zzz", 5]},
+            "frame":"petals", "motion":"wild"}"""))
+        assertEquals(ShapeKind.Circle, r.skin.decor.particles!!.style.kind)
+        assertEquals(Direction.Fall, r.skin.decor.particles!!.direction)
+        assertEquals(40, r.skin.decor.particles!!.count)
+        assertTrue(r.skin.decor.particles!!.style.colors.isEmpty())
+        assertEquals(null, r.skin.decor.frame)
+        assertEquals(MotionLevel.Full, r.skin.decor.motion)
+        assertTrue(r.notes.size >= 6)
+    }
 }

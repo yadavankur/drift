@@ -177,9 +177,18 @@ fun NowPlaying(
  */
 @Composable
 fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
+    val decor = LocalSkin.current.decor
+    val backdrop = decor.backdrop
     val h = hueFor(state.track.title)
-    val glowA = Color.hsv(h, 0.6f, 0.8f)
-    val glowB = Color.hsv((h + 60f) % 360f, 0.7f, 0.6f)
+    val glowA = when (backdrop.glow) {
+        Glow.Fixed -> backdrop.glowColors.getOrNull(0) ?: Coral
+        else -> Color.hsv(h, 0.6f, 0.8f)
+    }
+    val glowB = when (backdrop.glow) {
+        Glow.Fixed -> backdrop.glowColors.getOrNull(1) ?: Foam
+        else -> Color.hsv((h + 60f) % 360f, 0.7f, 0.6f)
+    }
+    val accents = BandColors
 
     // Slowly drifting colour glow behind everything.
     val tr = rememberInfiniteTransition(label = "bg")
@@ -205,8 +214,12 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Ink)
+            .then(
+                if (backdrop.gradient.size >= 2) Modifier.background(Brush.verticalGradient(backdrop.gradient))
+                else Modifier.background(backdrop.gradient.firstOrNull() ?: Ink)
+            )
             .drawBehind {
+                if (backdrop.glow == Glow.Off) return@drawBehind
                 val p = motion.pulse
                 // Breathes outward, a little more sideways than up and down.
                 scale(1f + 0.28f * p, 1f + 0.14f * p, pivot = Offset(size.width / 2, size.height * 0.4f)) {
@@ -229,6 +242,10 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
             // Swallow taps so they don't reach the list underneath.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
     ) {
+        if (decor.hasBackLayer) {
+            // Skin shapes: particles, hangings, corner clusters (#24). Behind every control.
+            Canvas(Modifier.matchParentSize()) { drawBackLayer(decor, accents, decorClock(decor, motion)) }
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -239,13 +256,13 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
         ) {
             NowHeader(state, actions)
             Spacer(Modifier.weight(1f))
-            NowCover(state, actions, motion, glowA, orbit, breathe)
+            NowCover(state, actions, motion, glowA, orbit, breathe, decor, accents)
             Spacer(Modifier.weight(1f))
             NowTitle(state, actions, motion)
             Spacer(Modifier.height(24.dp))
             NowSeek(state, actions, motion)
             Spacer(Modifier.height(12.dp))
-            NowTransport(state, actions, motion)
+            NowTransport(state, actions, motion, decor, accents)
             Spacer(Modifier.height(8.dp))
             NowUpNext(state, actions)
             Spacer(Modifier.height(8.dp))
@@ -299,6 +316,8 @@ fun NowCover(
     glow: Color,
     orbitState: State<Float>,
     breatheState: State<Float>,
+    decor: Decor = Decor(),
+    accents: List<Color> = emptyList(),
 ) {
     val track = state.track
     val animations = motion.on
@@ -356,6 +375,9 @@ fun NowCover(
             },
         contentAlignment = Alignment.Center,
     ) {
+        decor.frame?.let { f ->
+            Canvas(Modifier.size(330.dp)) { drawFrame(f, accents, decorClock(decor, motion), half = 145.dp.toPx()) }
+        }
         if (state.sparkle && animations) {
             // A few slow white dots orbiting your best-scored songs.
             Canvas(Modifier.size(330.dp)) {
@@ -653,7 +675,7 @@ fun NowSeek(state: PlayerState, actions: PlayerActions, motion: Motion) {
 
 /** Shuffle, previous, play/pause (with the replay count), next, repeat, over the live waves. */
 @Composable
-fun NowTransport(state: PlayerState, actions: PlayerActions, motion: Motion) {
+fun NowTransport(state: PlayerState, actions: PlayerActions, motion: Motion, decor: Decor = Decor(), accents: List<Color> = emptyList()) {
     Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
         if (motion.on) {
             LiveWaves(motion.time, motion.bass, motion.mids, motion.highs, Modifier.matchParentSize())
@@ -670,6 +692,9 @@ fun NowTransport(state: PlayerState, actions: PlayerActions, motion: Motion) {
                 Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextHi, modifier = Modifier.size(38.dp))
             }
             Box(contentAlignment = Alignment.TopEnd) {
+                decor.halo?.let { halo ->
+                    Canvas(Modifier.size(78.dp)) { drawHalo(halo, accents, decorClock(decor, motion), radius = size.minDimension / 2) }
+                }
                 Box(
                     Modifier
                         .size(78.dp)
@@ -742,4 +767,11 @@ fun NowUpNext(state: PlayerState, actions: PlayerActions) {
         )
         Icon(Icons.Rounded.QueueMusic, contentDescription = "Show queue", tint = Mist)
     }
+}
+
+/** The decorations' clock: the music's time and loudness, scaled by the skin's motion level. */
+internal fun decorClock(decor: Decor, motion: Motion): DecorClock {
+    val f = decor.motion.factor
+    val react = if (f > 0f) 1f else 0f
+    return DecorClock(time = motion.time * f, pulse = motion.pulse * react, bass = motion.bass * react)
 }

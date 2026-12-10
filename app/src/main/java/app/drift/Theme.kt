@@ -37,6 +37,8 @@ data class Skin(
     val name: String,
     val colors: SkinColors,
     val author: String = "",
+    /** Shapes Drift draws for the skin (none for Drift's own look). */
+    val decor: Decor = Decor(),
 ) {
     companion object {
         /** Drift's own look, always there, and the fallback for any skin that can't be used. */

@@ -35,6 +35,17 @@ jobs:
           ls app/src/test/snapshots/images
           gradle verifyPaparazziDebug --tests 'app.drift.Screens'
 
+      - name: Render the sample skins (to look at, not compared)
+        if: always()
+        working-directory: head
+        run: gradle recordPaparazziDebug --tests 'app.drift.SkinShots'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skin-shots
+          path: head/app/src/test/snapshots/images/*SkinShots*
+
       - name: Why
         if: failure()
         run: grep -h -A25 "<failure" base/app/build/test-results/testDebugUnitTest/*.xml head/app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -80

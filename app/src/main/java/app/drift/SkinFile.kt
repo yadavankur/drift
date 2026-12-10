@@ -79,7 +79,8 @@ object SkinFile {
             textHi = color("textHi", b.textHi),
         )
         colors = readable(colors, notes)
-        return Result.Ok(Skin(name = name, colors = colors, author = author), notes)
+        val decor = DecorJson.read(o, notes) { parseColor(it) }
+        return Result.Ok(Skin(name = name, colors = colors, author = author, decor = decor), notes)
     }
 
     /**
@@ -182,6 +183,7 @@ object SkinFile {
                 .put("textLo", formatColor(c.textLo))
                 .put("textHi", formatColor(c.textHi)),
         )
+        DecorJson.write(o, skin.decor) { formatColor(it) }
         return o.toString(2)
     }
 

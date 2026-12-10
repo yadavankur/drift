@@ -1,0 +1,21 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Winter Solstice",
+  "author": "Drift",
+  "colors": {
+    "background": "#0B1F2A",
+    "surface": "#12303D",
+    "accent": "#F5C76A",
+    "accent2": "#7FD8E8",
+    "accent3": "#E6F6FB",
+    "textLo": "#9FB8C4",
+    "textHi": "#F2F7FA"
+  },
+  "backdrop": { "glow": "fixed", "glowColors": ["#1E6F7A", "#2B3F7A"], "gradient": ["#0E2A36", "#071318"] },
+  "particles": { "shape": "circle", "count": 90, "size": [1.5, 4], "opacity": [0.35, 0.9], "colors": ["#FFFFFF"], "speed": 0.6, "direction": "fall", "react": "bass" },
+  "corners": { "shape": "snowflake", "count": 5, "size": [8, 22], "opacity": [0.5, 0.9], "colors": ["#DDF3FA", "#A8D8EA"], "glow": true },
+  "hangings": { "shape": "star", "points": 5, "count": 5, "size": [5, 7], "colors": ["#F5C76A"], "glow": true, "where": "top" },
+  "frame": { "shape": "snowflake", "around": "square", "repeat": 28, "radius": 1.12, "size": [9, 13], "colors": ["#E6F6FB", "#F5C76A"] },
+  "halo": { "shape": "spark", "repeat": 8, "radius": 1.5, "size": [4, 6], "colors": ["#F5C76A"], "glow": true, "spin": "slow" }
+}
