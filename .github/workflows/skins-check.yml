@@ -32,6 +32,10 @@ jobs:
           ls app/src/test/snapshots/images
           gradle verifyPaparazziDebug --tests 'app.drift.Screens'
 
+      - name: Why
+        if: failure()
+        run: grep -h -A25 "<failure" base/app/build/test-results/testDebugUnitTest/*.xml head/app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -80
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
