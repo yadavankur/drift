@@ -1,0 +1,39 @@
+name: Skins look unchanged
+
+# Skins groundwork (#24) must not change how Drift looks. Renders the README screens on main
+# and on this branch with the invented demo library, and fails if any pixel differs.
+on:
+  push:
+    branches: [skins]
+  workflow_dispatch:
+
+jobs:
+  same:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: main, path: base }
+      - uses: actions/checkout@v5
+        with: { path: head }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+
+      - name: Render main
+        working-directory: base
+        run: gradle recordPaparazziDebug --tests 'app.drift.Screens'
+
+      - name: Compare this branch with main
+        working-directory: head
+        run: |
+          mkdir -p app/src/test/snapshots
+          cp -r ../base/app/src/test/snapshots/. app/src/test/snapshots/
+          ls app/src/test/snapshots/images
+          gradle verifyPaparazziDebug --tests 'app.drift.Screens'
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: look-differences
+          path: head/app/build/paparazzi/failures

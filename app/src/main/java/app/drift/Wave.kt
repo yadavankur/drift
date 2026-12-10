@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -35,7 +36,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Bass, mids and highs: the three colours used everywhere. */
-val BandColors = listOf(Coral, Amber, Foam)
+/** The colours of the three bands (bass, mids, highs), from the skin. */
+val BandColors: List<Color> @Composable @ReadOnlyComposable get() = listOf(Coral, Amber, Foam)
 
 /**
  * A song's shape: [level] is loudness per column (0..1), [dom] says which band
@@ -295,6 +297,8 @@ fun WaveSeek(
 ) {
     val scrub by rememberUpdatedState(onScrub)
     val seek by rememberUpdatedState(onSeek)
+    val bands = BandColors
+    val head = TextHi
     Canvas(
         modifier
             .fillMaxWidth()
@@ -326,7 +330,7 @@ fun WaveSeek(
             for (i in a until b) if (wave.level[i] > wave.level[best]) best = i
             var n = max(1, (wave.level[best] * 5).roundToInt())
             if (c == playCol) n = (n + (pulse * 2).roundToInt()).coerceAtMost(5)
-            val color = BandColors[wave.dom[best].toInt().coerceIn(0, 2)]
+            val color = bands[wave.dom[best].toInt().coerceIn(0, 2)]
             val alpha = if ((c + 0.5f) / cols <= progress) 1f else 0.3f
             val x = colW * (c + 0.5f)
             for (k in 0 until n) {
@@ -335,13 +339,14 @@ fun WaveSeek(
             }
         }
         val px = progress * size.width
-        drawLine(TextHi, Offset(px, 2.dp.toPx()), Offset(px, size.height - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        drawLine(head, Offset(px, 2.dp.toPx()), Offset(px, size.height - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
     }
 }
 
 /** Three soft see-through waves (bass wide and slow, mids, highs thin and quick) that move with the music. */
 @Composable
 fun LiveWaves(time: Float, bass: Float, mids: Float, highs: Float, modifier: Modifier = Modifier) {
+    val (bassColor, midsColor, highsColor) = BandColors
     Canvas(modifier) {
         val w = size.width
         val mid = size.height / 2
@@ -364,8 +369,8 @@ fun LiveWaves(time: Float, bass: Float, mids: Float, highs: Float, modifier: Mod
             drawPath(p, color.copy(alpha = alpha))
         }
         val h = size.height / 96f
-        wave(30 * h * bass, 0.018f, 1.2f, 0f, Coral, 0.28f)
-        wave(22 * h * mids, 0.035f, 2.1f, 1.5f, Amber, 0.24f)
-        wave(14 * h * highs, 0.07f, 3.4f, 3f, Foam, 0.30f)
+        wave(30 * h * bass, 0.018f, 1.2f, 0f, bassColor, 0.28f)
+        wave(22 * h * mids, 0.035f, 2.1f, 1.5f, midsColor, 0.24f)
+        wave(14 * h * highs, 0.07f, 3.4f, 3f, highsColor, 0.30f)
     }
 }

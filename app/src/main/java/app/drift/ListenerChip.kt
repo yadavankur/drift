@@ -75,7 +75,8 @@ object ListenerChipState {
 }
 
 internal fun bg(i: Int): Color = if (i == Profiles.GUEST) Color.Black else listenerColor(i)
-internal fun fg(i: Int): Color = if (i == Profiles.GUEST) Color.White else Ink
+/** Text on a listener's badge: fixed like the badge colour, so skins never change who's who. */
+internal fun fg(i: Int): Color = if (i == Profiles.GUEST) Color.White else Skin.Base.colors.background
 /** Guest's crescent is white: black wouldn't show on the dark header. */
 private fun edge(i: Int): Color = if (i == Profiles.GUEST) Color.White else listenerColor(i)
 
@@ -152,6 +153,7 @@ fun ListenerAvatar(onClick: () -> Unit) {
     val others = (0 until Profiles.COUNT).filter { it != cur }
     val size = 34.dp
     val peek = 4.dp
+    val ink = Ink
     Box(
         Modifier
             .size(width = size + peek * others.size, height = size)
@@ -165,7 +167,7 @@ fun ListenerAvatar(onClick: () -> Unit) {
                 others.reversed().forEachIndexed { k, i ->
                     val n = others.size - k
                     drawCircle(edge(i), radius = r - 1.dp.toPx(), center = Offset(right - peek.toPx() * n, cy))
-                    drawCircle(Ink, radius = r, center = Offset(right - peek.toPx() * (n - 1), cy))
+                    drawCircle(ink, radius = r, center = Offset(right - peek.toPx() * (n - 1), cy))
                 }
             },
         contentAlignment = Alignment.CenterEnd,

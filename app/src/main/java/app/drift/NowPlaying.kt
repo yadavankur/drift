@@ -431,7 +431,8 @@ fun NowPlaying(
                     // Title, then the album in brackets (smaller, lighter). If it doesn't fit,
                     // it scrolls past once and then settles with "…".
                     val inAnyList = inLists.isNotEmpty()
-                    val heading = remember(track.id, inAnyList) {
+                    val albumColor = TextHi.copy(alpha = 0.72f)
+                    val heading = remember(track.id, inAnyList, albumColor) {
                         androidx.compose.ui.text.buildAnnotatedString {
                             append(track.title)
                             if (track.albumShown.isNotEmpty()) {
@@ -439,7 +440,7 @@ fun NowPlaying(
                                     androidx.compose.ui.text.SpanStyle(
                                         fontWeight = FontWeight.Normal,
                                         fontSize = androidx.compose.ui.unit.TextUnit(0.72f, androidx.compose.ui.unit.TextUnitType.Em),
-                                        color = TextHi.copy(alpha = 0.72f),
+                                        color = albumColor,
                                     )
                                 )
                                 append("  (${track.albumShown})")

@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, skins]
   workflow_dispatch:
 
 jobs:
@@ -25,7 +25,8 @@ jobs:
       - name: Build name
         run: |
           v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          echo "BUILD_NAME=drift-$v-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M)" >> "$GITHUB_ENV"
+          b=""; [ "$GITHUB_REF_NAME" != "main" ] && b="-$GITHUB_REF_NAME"
+          echo "BUILD_NAME=drift-$v$b-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M)" >> "$GITHUB_ENV"
 
       - name: Build release APK (small)
         id: release
