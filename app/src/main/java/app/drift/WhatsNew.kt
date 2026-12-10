@@ -25,7 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
-        Release("0.34.1", listOf("Each listener has their own Balanced or Strict shuffle (you: Balanced, the others: Strict)", "Gentle is gone: it barely changed anything")),
+        Release("0.38.1", listOf("Each listener has their own Balanced or Strict shuffle (you: Balanced, the others: Strict)", "Gentle is gone: it barely changed anything")),
         Release("0.38", listOf("Skins can draw shapes: snow, embers, petals, stars, mandalas, halos", "Shapes move with the music and calm down when Animations is off", "Sample skins: Winter Solstice and Diwali")),
         Release("0.37", listOf("🎨 Skins: load a skin file for your profile (colours for now)", "Try a skin before keeping it; Back to Drift any time", "Backups include skins and handle damaged files safely")),
         Release("0.36", listOf("Now Playing rebuilt underneath, ready for skins; it looks the same")),
