@@ -3,4 +3,4 @@
   "name": "Holi",
   "motion": "calm",
   "particles": {"shape": "circle", "count": 40, "size": [3, 8], "opacity": [0.45, 0.85], "colors": ["#FF4FA3", "#FFD23F", "#3DDC97", "#4D9DE0", "#9B5DE5", "#FF7A45"], "speed": 0.35, "direction": "drift", "react": "beat"},
-  "halo": {"shape": "emoji", "emoji": ["🎨", "💧"], "repeat": 8, "radius": 1.55, "size": [8, 9], "spin": "beat"} }
+  "halo": {"shape": "emoji", "emoji": ["🎨", "💧"], "repeat": 8, "radius": 1.32, "size": [7, 8], "spin": "beat"} }

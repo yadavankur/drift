@@ -4,4 +4,4 @@
   "motion": "calm",
   "hangings": {"shape": "emoji", "emoji": ["🏮"], "count": 5, "size": [10, 12], "where": "top"},
   "particles": {"shape": "spark", "count": 20, "size": [3, 5], "opacity": [0.4, 0.9], "colors": ["#FFD86B"], "speed": 0.35, "direction": "drift", "glow": true},
-  "halo": {"shape": "emoji", "emoji": ["🧧", "🍊"], "repeat": 8, "radius": 1.55, "size": [8, 9], "spin": "slow"} }
+  "halo": {"shape": "emoji", "emoji": ["🧧", "🍊"], "repeat": 8, "radius": 1.32, "size": [7, 8], "spin": "slow"} }
