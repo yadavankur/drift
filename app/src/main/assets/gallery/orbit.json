@@ -1,0 +1,19 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Orbit",
+  "author": "Drift",
+  "layout": "orbit",
+  "emblem": "🪐",
+  "colors": {
+    "background": "#070814",
+    "surface": "#141632",
+    "accent": "#FF5CA8",
+    "accent2": "#FFC857",
+    "accent3": "#5CE1E6",
+    "textLo": "#9EA3C7",
+    "textHi": "#F2F3FF"
+  },
+  "backdrop": { "glow": "fixed", "glowColors": ["#3B1C6E", "#0F3B5C"] },
+  "particles": { "shape": "spark", "count": 40, "size": [1, 2.5], "opacity": [0.3, 0.9], "colors": ["#FFFFFF", "#CFE8FF"], "speed": 0.15, "direction": "drift" }
+}

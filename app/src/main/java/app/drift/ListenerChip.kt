@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Save
@@ -304,7 +305,11 @@ fun ListenerSheet(
                     SheetRow(Icons.Rounded.Celebration, label, checked = SkinStore.seasonalOn.value) {
                         SkinStore.setSeasonal(context, !SkinStore.seasonalOn.value)
                     }
-                    SheetRow(Icons.Rounded.Palette, "Load a skin file…") {
+                    SheetRow(Icons.Rounded.Palette, "Choose a skin…") {
+                        SkinStore.request.value = SkinStore.Request.Gallery
+                        onDismiss()
+                    }
+                    SheetRow(Icons.Rounded.FolderOpen, "Load a skin file…") {
                         SkinStore.request.value = SkinStore.Request.Load
                         onDismiss()
                     }

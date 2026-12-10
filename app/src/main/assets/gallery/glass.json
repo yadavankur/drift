@@ -1,0 +1,18 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Glass",
+  "author": "Drift",
+  "layout": "glass",
+  "emblem": "💠",
+  "colors": {
+    "background": "#0C1020",
+    "surface": "#1A2036",
+    "accent": "#8EC5FF",
+    "accent2": "#C9A7FF",
+    "accent3": "#7FF0E0",
+    "textLo": "#A9B3CC",
+    "textHi": "#F3F6FF"
+  },
+  "particles": { "shape": "circle", "count": 24, "size": [3, 9], "opacity": [0.08, 0.25], "colors": ["#FFFFFF"], "speed": 0.25, "direction": "rise" }
+}

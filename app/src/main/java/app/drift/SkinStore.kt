@@ -5,6 +5,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +59,28 @@ object SkinStore {
     /** Set by the listener sheet; [SkinHost] opens the file picker. */
     val request = mutableStateOf<Request?>(null)
 
-    enum class Request { Load, Save }
+    enum class Request { Load, Save, Gallery }
+
+    /** Drift's built-in skins (#24), in the order the gallery shows them (files in assets/gallery). */
+    val GALLERY = listOf(
+        "winter-solstice.json", "winter-frost.driftskin", "diwali.json",
+        "tape-deck.json", "glass.json", "orbit.json", "brutal.json",
+    )
+
+    /** The gallery's skins, read (not yet decoded) for their names, colours and emblems. */
+    fun gallery(context: Context): List<Pair<String, Skin>> = GALLERY.mapNotNull { file ->
+        runCatching {
+            val bytes = context.assets.open("gallery/$file").use { SafeZip.readCapped(it, SkinFile.LIMITS.maxInput) }
+            (SkinFile.read(bytes) as? SkinFile.Result.Ok)?.let { file to it.skin }
+        }.getOrNull()
+    }
+
+    /** A gallery skin, checked and decoded like any file, ready to try. */
+    fun prepareGallery(context: Context, file: String): Pair<PreparedSkin?, String?> = try {
+        prepare(context.assets.open("gallery/$file").use { SafeZip.readCapped(it, SkinFile.LIMITS.maxInput) })
+    } catch (e: Throwable) {
+        null to "That skin couldn't be opened"
+    }
 
     private const val PREFS = "drift"
     /** Set while a skin is on screen and cleared once it's been fine for a few seconds or Drift stops. */
@@ -197,6 +224,7 @@ object SkinStore {
     /** Keeps the skin being tried as this listener's skin, replacing the old one. */
     fun keep(context: Context) {
         val s = preview.value ?: return
+        if (s == Skin.Base) { reset(context); return }
         val art = previewArt.value
         val pngs = previewPngs
         undo()
@@ -256,6 +284,15 @@ fun SkinHost() {
     val context = LocalContext.current
     var problem by remember { mutableStateOf<String?>(null) }
     var noted by remember { mutableStateOf<PreparedSkin?>(null) }
+    var gallery by remember { mutableStateOf(false) }
+    /** Try a checked skin: straight away, or after showing what was fixed. */
+    fun offer(p: PreparedSkin?, why: String?) {
+        when {
+            p == null -> problem = why ?: "That can't be used as a skin"
+            p.notes.isEmpty() -> SkinStore.startPreview(p)
+            else -> noted = p
+        }
+    }
 
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -283,6 +320,7 @@ fun SkinHost() {
         when (request) {
             SkinStore.Request.Load -> runCatching { load.launch(arrayOf("*/*")) }
             SkinStore.Request.Save -> runCatching { save.launch(SkinStore.fileName()) }
+            SkinStore.Request.Gallery -> gallery = true
             null -> {}
         }
         SkinStore.request.value = null
@@ -297,6 +335,23 @@ fun SkinHost() {
     }
 
     DriftTheme(Skin.Base) {
+        if (gallery) {
+            SkinGallery(
+                onDismiss = { gallery = false },
+                onPick = { file ->
+                    gallery = false
+                    if (file == null) SkinStore.startPreview(PreparedSkin(Skin.Base, emptyList(), emptyMap(), emptyMap()))
+                    else SkinStore.prepareGallery(context, file).let { (p, why) -> offer(p, why) }
+                },
+                onPasted = { text ->
+                    gallery = false
+                    when (val r = SkinAi.read(text)) {
+                        is SkinFile.Result.Bad -> problem = r.message
+                        is SkinFile.Result.Ok -> offer(runCatching { SkinArt.prepare(r) }.getOrNull(), "That skin couldn't be used")
+                    }
+                },
+            )
+        }
         problem?.let { msg ->
             AlertDialog(
                 onDismissRequest = { problem = null },
@@ -356,6 +411,116 @@ fun SkinHost() {
                     )
                     TextButton(onClick = { SkinStore.undo() }) { Text("Undo", color = Mist) }
                     TextButton(onClick = { SkinStore.keep(context) }) { Text("Keep", color = Coral, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The skin gallery (#24): Drift's own look and the built-in skins to try with one tap, and
+ * "Make your own with AI": copy a prompt into any AI chat, then paste its answer back.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SkinGallery(onDismiss: () -> Unit, onPick: (String?) -> Unit, onPasted: (String) -> Unit) {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val items = remember { SkinStore.gallery(context) }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text("Skins", color = TextHi, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Tap one to try it. Nothing changes until you tap Keep.", color = Mist, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            GalleryCard(Skin.Base, "Drift's own look") { onPick(null) }
+            for ((file, skin) in items) {
+                Spacer(Modifier.height(8.dp))
+                GalleryCard(skin, describe(skin)) { onPick(file) }
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("Make your own with AI", color = Amber, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "1. Copy the prompt into any AI chat (ChatGPT, Gemini, Claude…).\n2. Tell it the look you want.\n3. Copy its whole answer, then tap Paste.",
+                color = Mist, style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(SkinAi.prompt()))
+                        android.widget.Toast.makeText(context, "Prompt copied: paste it into your AI", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink),
+                ) { Text("Copy prompt", fontWeight = FontWeight.Bold) }
+                androidx.compose.material3.OutlinedButton(onClick = { onPasted(clipboard.getText()?.text.orEmpty()) }) {
+                    Text("Paste", color = TextHi)
+                }
+                TextButton(onClick = { runCatching { uri.openUri(SkinAi.GUIDE_URL) } }) { Text("Guide", color = Mist) }
+            }
+        }
+    }
+}
+
+private fun describe(s: Skin): String {
+    val layout = when (s.layout) {
+        PlayerLayout.Drift -> if (s.decor.hasBackLayer || s.decor.halo != null || s.decor.frame != null || !s.pictures.isEmpty) "Decorated" else "Colours"
+        PlayerLayout.Tape -> "Tape deck layout"
+        PlayerLayout.Glass -> "Glass layout"
+        PlayerLayout.Orbit -> "Orbit layout"
+        PlayerLayout.Brutal -> "Brutal layout"
+    }
+    val pics = if (s.pictures.isEmpty) "" else " · pictures"
+    return layout + pics
+}
+
+/** A skin's little sample: its background, colours and emblem, then its name. */
+@Composable
+private fun GalleryCard(skin: Skin, subtitle: String, onClick: () -> Unit) {
+    val c = skin.colors
+    val bg = skin.decor.backdrop.gradient.takeIf { it.size >= 2 } ?: listOf(c.background, c.surface)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Ink)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 44.dp, height = 72.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(bg))
+                .border(1.dp, c.textHi.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (skin.emblem.isNotEmpty()) Text(skin.emblem, modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp)
+                    .size(16.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accent, c.accent2))),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(skin.name, color = TextHi, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Mist, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(6.dp))
+            Row {
+                for (dot in listOf(c.accent, c.accent2, c.accent3)) {
+                    Box(Modifier.padding(end = 4.dp).size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
                 }
             }
         }

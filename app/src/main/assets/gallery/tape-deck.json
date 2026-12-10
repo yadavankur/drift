@@ -1,0 +1,20 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Tape Deck",
+  "author": "Drift",
+  "layout": "tape",
+  "fonts": { "title": "orbitron", "text": "mono" },
+  "emblem": "📼",
+  "colors": {
+    "background": "#14110F",
+    "surface": "#2B2622",
+    "accent": "#FF6A3D",
+    "accent2": "#F2C14E",
+    "accent3": "#7BD389",
+    "textLo": "#A89C8F",
+    "textHi": "#F4EDE4"
+  },
+  "backdrop": { "glow": "fixed", "glowColors": ["#5A2E1A", "#2E3A24"] },
+  "motion": "calm"
+}
