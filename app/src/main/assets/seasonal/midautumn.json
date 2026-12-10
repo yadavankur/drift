@@ -1,5 +1,4 @@
 { "format": "drift-skin", "version": 1, "name": "Mid-Autumn", "motion": "calm",
-  "corners": { "shape": "circle", "count": 1, "size": [30, 30], "colors": ["#FFE9A8"], "glow": true, "where": ["topRight"] },
   "hangings": { "shape": "circle", "count": 5, "size": [7, 9], "colors": ["#FF8A3D", "#E53935"], "glow": true, "where": "top" },
   "particles": { "shape": "spark", "count": 16, "size": [2.5, 4.5], "opacity": [0.4, 0.9], "colors": ["#FFE9A8"], "speed": 0.25, "direction": "drift" },
   "halo": { "shape": "circle", "repeat": 10, "radius": 1.45, "size": [3, 5], "colors": ["#FFE9A8"], "glow": true, "spin": "slow" } }

@@ -1,5 +1,4 @@
 { "format": "drift-skin", "version": 1, "name": "Halloween", "motion": "calm",
   "hangings": { "shape": "diamond", "count": 9, "size": [5, 7], "colors": ["#FF8A1F", "#8E5CD9"], "where": "top" },
-  "corners": { "shape": "crescent", "count": 1, "size": [28, 28], "colors": ["#FFE9A8"], "glow": true, "where": ["topRight"] },
   "particles": { "shape": "circle", "count": 28, "size": [1.5, 3.5], "opacity": [0.4, 0.9], "colors": ["#FF8A1F", "#B392F0"], "speed": 0.5, "direction": "rise", "glow": true },
   "halo": { "shape": "petal", "repeat": 10, "radius": 1.4, "size": [5, 7], "colors": ["#FF8A1F"], "spin": "slow" } }
