@@ -13,8 +13,8 @@ android {
         applicationId = "app.drift"
         minSdk = 26
         targetSdk = 34
-        versionCode = 60
-        versionName = "0.50.0"
+        versionCode = 61
+        versionName = "0.51.0"
     }
 
     // A fixed key so every build installs as an update over the last one.
