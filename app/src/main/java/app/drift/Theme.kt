@@ -39,6 +39,8 @@ data class Skin(
     val author: String = "",
     /** Shapes Drift draws for the skin (none for Drift's own look). */
     val decor: Decor = Decor(),
+    /** Optional images (only from a .driftskin zip). */
+    val pictures: SkinPictures = SkinPictures(),
 ) {
     companion object {
         /** Drift's own look, always there, and the fallback for any skin that can't be used. */
@@ -70,7 +72,7 @@ val Mist: Color @Composable @ReadOnlyComposable get() = LocalSkin.current.colors
 val TextHi: Color @Composable @ReadOnlyComposable get() = LocalSkin.current.colors.textHi
 
 @Composable
-fun DriftTheme(skin: Skin = Skin.Base, content: @Composable () -> Unit) {
+fun DriftTheme(skin: Skin = Skin.Base, art: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(), content: @Composable () -> Unit) {
     val c = skin.colors
     val scheme = remember(c) {
         darkColorScheme(
@@ -86,7 +88,7 @@ fun DriftTheme(skin: Skin = Skin.Base, content: @Composable () -> Unit) {
             onSurfaceVariant = c.textLo,
         )
     }
-    CompositionLocalProvider(LocalSkin provides skin) {
+    CompositionLocalProvider(LocalSkin provides skin, LocalSkinArt provides art) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

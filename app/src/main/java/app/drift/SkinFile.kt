@@ -27,17 +27,20 @@ object SkinFile {
     private const val MAX_TEXT = 40
 
     sealed class Result {
-        /** Usable. [notes] list anything that was replaced with Drift's own value. */
-        data class Ok(val skin: Skin, val notes: List<String>) : Result()
+        /**
+         * Usable. [notes] list anything that was replaced with Drift's own value or left out.
+         * [files] are the image bytes the skin's pictures use (checked headers, not yet decoded).
+         */
+        data class Ok(val skin: Skin, val notes: List<String>, val files: Map<String, ByteArray> = emptyMap()) : Result()
         data class Bad(val message: String) : Result()
     }
 
     /** Reads a picked file's bytes: a zip (starts with "PK") or plain JSON. */
     fun read(bytes: ByteArray): Result = try {
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
-            val parts = SafeZip.read(ByteArrayInputStream(bytes), LIMITS) { it == JSON_NAME }
+            val parts = SafeZip.read(ByteArrayInputStream(bytes), LIMITS) { it == JSON_NAME || PictureCheck.nameOk(it) }
             val json = parts[JSON_NAME] ?: return Result.Bad("That zip has no skin.json inside")
-            parse(json)
+            parse(json, parts, isZip = true)
         } else parse(bytes)
     } catch (e: SafeZip.Refused) {
         Result.Bad(e.message ?: "That file can't be used as a skin")
@@ -45,7 +48,7 @@ object SkinFile {
         Result.Bad("That file can't be used as a skin")
     }
 
-    fun parse(bytes: ByteArray): Result {
+    fun parse(bytes: ByteArray, parts: Map<String, ByteArray> = emptyMap(), isZip: Boolean = false): Result {
         if (bytes.size > MAX_JSON) return Result.Bad("That skin file is too big")
         val text = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
         if (!text.trimStart().startsWith("{")) return Result.Bad("That isn't a Drift skin")
@@ -80,7 +83,8 @@ object SkinFile {
         )
         colors = readable(colors, notes)
         val decor = DecorJson.read(o, notes) { parseColor(it) }
-        return Result.Ok(Skin(name = name, colors = colors, author = author, decor = decor), notes)
+        val (pictures, files) = PicturesJson.read(o, parts, isZip, notes)
+        return Result.Ok(Skin(name = name, colors = colors, author = author, decor = decor, pictures = pictures), notes, files)
     }
 
     /**
@@ -184,9 +188,19 @@ object SkinFile {
                 .put("textHi", formatColor(c.textHi)),
         )
         DecorJson.write(o, skin.decor) { formatColor(it) }
+        PicturesJson.write(o, skin.pictures)
         return o.toString(2)
     }
 
-    /** The clean copy as a .driftskin zip, which is what Drift stores and shares. */
-    fun canonical(skin: Skin): ByteArray = SafeZip.write(mapOf(JSON_NAME to toJson(skin).toByteArray()))
+    /**
+     * The clean copy as a .driftskin zip, which is what Drift stores and shares. [pngs] are Drift's
+     * own re-saved images, keyed by their canonical names ([SkinPictures.canonical]).
+     */
+    fun canonical(skin: Skin, pngs: Map<String, ByteArray> = emptyMap()): ByteArray {
+        val clean = skin.copy(pictures = SkinPictures(skin.pictures.canonical().slots.filterValues { it.file in pngs }))
+        val entries = LinkedHashMap<String, ByteArray>()
+        entries[JSON_NAME] = toJson(clean).toByteArray()
+        for (p in clean.pictures.slots.values) entries[p.file] = pngs.getValue(p.file)
+        return SafeZip.write(entries)
+    }
 }

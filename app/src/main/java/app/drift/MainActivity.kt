@@ -36,7 +36,7 @@ class MainActivity : FragmentActivity() {
         Thread { runCatching { Remote.autoRefresh(app) } }.start()
         if (savedInstanceState == null) pending = viewUri(intent)
         setContent {
-            DriftTheme(SkinStore.shown()) {
+            DriftTheme(SkinStore.shown(), SkinStore.shownArt()) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     DriftApp(controllerState.value)
                     SkinHost()
