@@ -22,7 +22,10 @@ jobs:
 
       - name: Render main
         working-directory: base
-        run: gradle recordPaparazziDebug --tests 'app.drift.Screens'
+        # Same screenshot harness on both sides (it's the ruler, not what's measured).
+        run: |
+          cp ../head/app/src/test/java/app/drift/Screens.kt app/src/test/java/app/drift/Screens.kt
+          gradle recordPaparazziDebug --tests 'app.drift.Screens'
 
       - name: Compare this branch with main
         working-directory: head

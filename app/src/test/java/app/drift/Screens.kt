@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -32,6 +34,11 @@ class Screens {
         deviceConfig = DeviceConfig.PIXEL_5,
         theme = "android:Theme.Material.NoActionBar",
     )
+
+    /** Screenshots count as previews, so views that need a real phone (the Cast button) stay out. */
+    private fun shot(content: @Composable () -> Unit) = paparazzi.snapshot {
+        CompositionLocalProvider(LocalInspectionMode provides true, content = content)
+    }
 
     private val now = System.currentTimeMillis() / 1000
     private val day = 86_400L
@@ -78,10 +85,10 @@ class Screens {
     }
 
     @Test
-    fun library() = paparazzi.snapshot { DriftTheme { Library() } }
+    fun library() = shot { DriftTheme { Library() } }
 
     @Test
-    fun nowplaying() = paparazzi.snapshot {
+    fun nowplaying() = shot {
         DriftTheme {
             NowPlaying(
                 track = tracks[2], isPlaying = true, positionMs = 112_000, durationMs = 321_000,
@@ -93,7 +100,7 @@ class Screens {
     }
 
     @Test
-    fun playlists() = paparazzi.snapshot {
+    fun playlists() = shot {
         val fav = Playlist(PlaylistStore.FAV, "Favourites", List(42) { Entry(it.toLong(), "f$it") })
         val mine = listOf(
             fav,
