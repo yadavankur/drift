@@ -94,7 +94,7 @@ object SkinFile {
             if (v.alpha >= 0.9f) v else { notes += "colors.$key must be solid"; fb }
         val background = solid("background", c.background, base.background)
         val surface = solid("surface", c.surface, base.surface)
-        fun fix(key: String, v: Color, fb: Color, min: Double, vararg against: Color): Color {
+        fun fix(key: String, v: Color, fb: Color, min: Double, against: List<Color>): Color {
             val ok = v.alpha >= 0.9f && against.all { contrast(v, it) >= min }
             if (ok) return v
             notes += "colors.$key was hard to read, so it was changed"
@@ -103,11 +103,11 @@ object SkinFile {
         return SkinColors(
             background = background,
             surface = surface,
-            accent = fix("accent", c.accent, base.accent, 3.0, background),
-            accent2 = fix("accent2", c.accent2, base.accent2, 3.0, background),
-            accent3 = fix("accent3", c.accent3, base.accent3, 3.0, background),
-            textLo = fix("textLo", c.textLo, base.textLo, 4.5, background, surface),
-            textHi = fix("textHi", c.textHi, base.textHi, 4.5, background, surface),
+            accent = fix("accent", c.accent, base.accent, 3.0, listOf(background)),
+            accent2 = fix("accent2", c.accent2, base.accent2, 3.0, listOf(background)),
+            accent3 = fix("accent3", c.accent3, base.accent3, 3.0, listOf(background)),
+            textLo = fix("textLo", c.textLo, base.textLo, 4.5, listOf(background, surface)),
+            textHi = fix("textHi", c.textHi, base.textHi, 4.5, listOf(background, surface)),
         )
     }
 
