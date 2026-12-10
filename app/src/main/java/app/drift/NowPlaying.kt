@@ -61,6 +61,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.basicMarquee
@@ -168,7 +170,14 @@ fun NowPlaying(
         )
     }
     val motion = rememberMotion(context, track, upNext, isPlaying, animations)
-    DriftLayout(state, actions, motion)
+    // The skin picks a layout (#24); all of them offer every control in PlayerActions.
+    when (LocalSkin.current.layout) {
+        PlayerLayout.Drift -> DriftLayout(state, actions, motion)
+        PlayerLayout.Tape -> TapeLayout(state, actions, motion)
+        PlayerLayout.Glass -> GlassLayout(state, actions, motion)
+        PlayerLayout.Orbit -> OrbitLayout(state, actions, motion)
+        PlayerLayout.Brutal -> BrutalLayout(state, actions, motion)
+    }
 }
 
 /**
@@ -177,6 +186,52 @@ fun NowPlaying(
  */
 @Composable
 fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
+    val decor = LocalSkin.current.decor
+    val accents = BandColors
+    val tr = rememberInfiniteTransition(label = "cover")
+    val orbit = tr.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing)),
+        label = "orbit",
+    )
+    val breathe = tr.animateFloat(
+        initialValue = 0.98f,
+        targetValue = 1.02f,
+        animationSpec = infiniteRepeatable(tween(4000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breathe",
+    )
+    SkinStage(state, motion) { glowA ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            NowHeader(state, actions)
+            Spacer(Modifier.weight(1f))
+            NowCover(state, actions, motion, glowA, orbit, breathe, decor, accents)
+            Spacer(Modifier.weight(1f))
+            NowTitle(state, actions, motion)
+            Spacer(Modifier.height(24.dp))
+            NowSeek(state, actions, motion)
+            Spacer(Modifier.height(12.dp))
+            NowTransport(state, actions, motion, decor, accents)
+            Spacer(Modifier.height(8.dp))
+            NowUpNext(state, actions)
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/**
+ * What every layout stands on: the skin's background (colour, gradient), the breathing glow,
+ * pictures and shapes, all behind [content]. [content] gets the glow colour (for the cover's shadow).
+ */
+@Composable
+fun SkinStage(state: PlayerState, motion: Motion, content: @Composable BoxScope.(glow: Color) -> Unit) {
     val decor = LocalSkin.current.decor
     val pictures = LocalSkin.current.pictures
     val art = LocalSkinArt.current
@@ -199,18 +254,6 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
         label = "drift",
-    )
-    val orbit = tr.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing)),
-        label = "orbit",
-    )
-    val breathe = tr.animateFloat(
-        initialValue = 0.98f,
-        targetValue = 1.02f,
-        animationSpec = infiniteRepeatable(tween(4000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breathe",
     )
 
     Box(
@@ -253,27 +296,7 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
             // Skin shapes: particles, hangings, corner clusters (#24). Behind every control.
             Canvas(Modifier.matchParentSize()) { drawBackLayer(decor, accents, decorClock(decor, motion)) }
         }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            NowHeader(state, actions)
-            Spacer(Modifier.weight(1f))
-            NowCover(state, actions, motion, glowA, orbit, breathe, decor, accents)
-            Spacer(Modifier.weight(1f))
-            NowTitle(state, actions, motion)
-            Spacer(Modifier.height(24.dp))
-            NowSeek(state, actions, motion)
-            Spacer(Modifier.height(12.dp))
-            NowTransport(state, actions, motion, decor, accents)
-            Spacer(Modifier.height(8.dp))
-            NowUpNext(state, actions)
-            Spacer(Modifier.height(8.dp))
-        }
+        content(glowA)
     }
 }
 
@@ -331,55 +354,11 @@ fun NowCover(
     val isPlaying = state.isPlaying
     val orbit by orbitState
     val breathe by breatheState
-    val scope = rememberCoroutineScope()
-    // Cover taps: double = +10 s, triple = +30 s (decided once the taps stop).
-    var taps by remember { mutableStateOf(0) }
-    var tapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var jumpHint by remember { mutableStateOf<String?>(null) }
-    var swipe by remember { mutableFloatStateOf(0f) }
+    val touch = rememberCoverTouch()
     Box(
         Modifier
             .size(330.dp)
-            .pointerInput(track.id) {
-                detectTapGestures(
-                    onTap = {
-                        taps++
-                        tapJob?.cancel()
-                        tapJob = scope.launch {
-                            kotlinx.coroutines.delay(300)
-                            val n = taps
-                            taps = 0
-                            val by = when {
-                                n >= 3 -> 30_000L
-                                n == 2 -> 10_000L
-                                else -> 0L
-                            }
-                            if (by > 0) {
-                                actions.seekBy(by)
-                                jumpHint = "+${by / 1000} s"
-                                kotlinx.coroutines.delay(700)
-                                jumpHint = null
-                            }
-                        }
-                    },
-                    onLongPress = { actions.info() },
-                )
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        when {
-                            swipe < -110f -> actions.next()
-                            swipe > 110f -> actions.prevTrack()
-                        }
-                        swipe = 0f
-                    },
-                    onDragCancel = { swipe = 0f },
-                ) { change, dx ->
-                    change.consume()
-                    swipe += dx
-                }
-            },
+            .coverGestures(track, actions, touch),
         contentAlignment = Alignment.Center,
     ) {
         decor.frame?.let { f ->
@@ -411,23 +390,90 @@ fun NowCover(
             corner = 32.dp,
             art = track.art,
             modifier = Modifier
-                .offset { IntOffset((swipe * 0.6f).roundToInt(), 0) }
+                .offset { IntOffset((touch.swipe * 0.6f).roundToInt(), 0) }
                 .graphicsLayer {
                     val s = if (isPlaying && animations) breathe else 1f
                     scaleX = s
                     scaleY = s
-                    rotationZ = swipe * 0.02f
+                    rotationZ = touch.swipe * 0.02f
                 }
                 .shadow(40.dp, RoundedCornerShape(32.dp), ambientColor = glow, spotColor = glow),
         )
-        jumpHint?.let { h ->
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Ink.copy(alpha = 0.7f))
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
-            ) { Text(h, color = TextHi, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        JumpHint(touch)
+    }
+}
+
+/** What the cover is doing under a finger: how far it's been swiped, and a "+10 s" hint. */
+@Stable
+class CoverTouch internal constructor(internal val scope: kotlinx.coroutines.CoroutineScope) {
+    var swipe by mutableFloatStateOf(0f)
+    var hint by mutableStateOf<String?>(null)
+    internal var taps = 0
+    internal var tapJob: kotlinx.coroutines.Job? = null
+}
+
+@Composable
+fun rememberCoverTouch(): CoverTouch {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { CoverTouch(scope) }
+}
+
+/**
+ * The cover's gestures, the same in every layout: swipe left for next, right for the previous
+ * song; double-tap +10 s, triple-tap +30 s; long-press for the song's information.
+ */
+fun Modifier.coverGestures(track: Track, actions: PlayerActions, touch: CoverTouch): Modifier = this
+    .pointerInput(track.id) {
+        detectTapGestures(
+            onTap = {
+                touch.taps++
+                touch.tapJob?.cancel()
+                touch.tapJob = touch.scope.launch {
+                    kotlinx.coroutines.delay(300)
+                    val n = touch.taps
+                    touch.taps = 0
+                    val by = when {
+                        n >= 3 -> 30_000L
+                        n == 2 -> 10_000L
+                        else -> 0L
+                    }
+                    if (by > 0) {
+                        actions.seekBy(by)
+                        touch.hint = "+${by / 1000} s"
+                        kotlinx.coroutines.delay(700)
+                        touch.hint = null
+                    }
+                }
+            },
+            onLongPress = { actions.info() },
+        )
+    }
+    .pointerInput(Unit) {
+        detectHorizontalDragGestures(
+            onDragEnd = {
+                when {
+                    touch.swipe < -110f -> actions.next()
+                    touch.swipe > 110f -> actions.prevTrack()
+                }
+                touch.swipe = 0f
+            },
+            onDragCancel = { touch.swipe = 0f },
+        ) { change, dx ->
+            change.consume()
+            touch.swipe += dx
         }
+    }
+
+/** The "+10 s" bubble after a double tap on the cover. */
+@Composable
+fun JumpHint(touch: CoverTouch) {
+    touch.hint?.let { h ->
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Ink.copy(alpha = 0.7f))
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+        ) { Text(h, color = TextHi, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -703,13 +749,7 @@ fun NowTransport(state: PlayerState, actions: PlayerActions, motion: Motion, dec
                 Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextHi, modifier = Modifier.size(38.dp))
             }
             Box(contentAlignment = Alignment.TopEnd) {
-                val art = LocalSkinArt.current
-                LocalSkin.current.pictures[PictureSlot.Centrepiece]?.let { pic ->
-                    if (pic.file in art) Canvas(Modifier.size(78.dp)) { drawCentredPicture(pic, art, across = size.minDimension * pic.scale) }
-                }
-                decor.halo?.let { halo ->
-                    Canvas(Modifier.size(78.dp)) { drawHalo(halo, accents, decorClock(decor, motion), radius = size.minDimension / 2) }
-                }
+                PlayDecor(78.dp, motion, decor, accents)
                 Box(
                     Modifier
                         .size(78.dp)
@@ -789,4 +829,16 @@ internal fun decorClock(decor: Decor, motion: Motion): DecorClock {
     val f = decor.motion.factor
     val react = if (f > 0f) 1f else 0f
     return DecorClock(time = motion.time * f, pulse = motion.pulse * react, bass = motion.bass * react)
+}
+
+/** The skin's centrepiece picture and halo of shapes around a play button [across] wide. */
+@Composable
+fun PlayDecor(across: androidx.compose.ui.unit.Dp, motion: Motion, decor: Decor, accents: List<Color>) {
+    val art = LocalSkinArt.current
+    LocalSkin.current.pictures[PictureSlot.Centrepiece]?.let { pic ->
+        if (pic.file in art) Canvas(Modifier.size(across)) { drawCentredPicture(pic, art, across = size.minDimension * pic.scale) }
+    }
+    decor.halo?.let { halo ->
+        Canvas(Modifier.size(across)) { drawHalo(halo, accents, decorClock(decor, motion), radius = size.minDimension / 2) }
+    }
 }

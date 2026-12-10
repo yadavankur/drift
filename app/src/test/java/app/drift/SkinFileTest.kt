@@ -349,4 +349,18 @@ class SkinFileTest {
         assertEquals(r.skin, ok(SkinFile.read(SkinFile.canonical(r.skin))).skin)
         assertEquals("", ok(json("""{"format":"drift-skin","version":1,"emblem":"Hello"}""")).skin.emblem)
     }
+
+    // ---------- layouts and fonts ----------
+
+    @Test
+    fun layoutsAndFonts() {
+        val r = ok(json("""{"format":"drift-skin","version":1,"layout":"tape","fonts":{"title":"orbitron","text":"mono"}}"""))
+        assertEquals(PlayerLayout.Tape, r.skin.layout)
+        assertEquals(SkinFonts(FontChoice.Orbitron, FontChoice.Mono), r.skin.fonts)
+        assertEquals(r.skin, ok(SkinFile.read(SkinFile.canonical(r.skin))).skin)
+        val bad = ok(json("""{"format":"drift-skin","version":1,"layout":"spaceship","fonts":{"title":"Comic Sans","text":"/system/fonts/x.ttf"}}"""))
+        assertEquals(PlayerLayout.Drift, bad.skin.layout)
+        assertEquals(SkinFonts(), bad.skin.fonts)
+        assertEquals(3, bad.notes.size)
+    }
 }

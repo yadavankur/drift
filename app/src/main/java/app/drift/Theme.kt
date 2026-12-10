@@ -1,6 +1,10 @@
 package app.drift
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,6 +47,9 @@ data class Skin(
     val pictures: SkinPictures = SkinPictures(),
     /** One emoji that marks the skin in the car, on Drift's own cover tiles (#58). */
     val emblem: String = "",
+    /** Which of Drift's Now Playing layouts to use (layouts are code; a file only picks one). */
+    val layout: PlayerLayout = PlayerLayout.Drift,
+    val fonts: SkinFonts = SkinFonts(),
 ) {
     companion object {
         /** Drift's own look, always there, and the fallback for any skin that can't be used. */
@@ -62,6 +69,57 @@ data class Skin(
 }
 
 val LocalSkin = staticCompositionLocalOf { Skin.Base }
+
+/** Drift's Now Playing layouts (#24). All of them offer every control. */
+enum class PlayerLayout(val id: String) {
+    Drift("drift"), Tape("tape"), Glass("glass"), Orbit("orbit"), Brutal("brutal")
+}
+
+/** Fonts a skin can pick: Android's own, or three bundled open-licence ones (licences in assets/licences). */
+enum class FontChoice(val id: String) {
+    Sans("sans"), Serif("serif"), Mono("mono"), Orbitron("orbitron"), Cinzel("cinzel"), Bebas("bebas");
+
+    val family: FontFamily
+        get() = when (this) {
+            Sans -> FontFamily.SansSerif
+            Serif -> FontFamily.Serif
+            Mono -> FontFamily.Monospace
+            Orbitron -> FontFamily(Font(R.font.orbitron_regular), Font(R.font.orbitron_bold, FontWeight.Bold))
+            Cinzel -> FontFamily(Font(R.font.cinzel_regular), Font(R.font.cinzel_bold, FontWeight.Bold))
+            Bebas -> FontFamily(Font(R.font.bebas_regular))
+        }
+}
+
+/** [title]: big text (titles, headings); [text]: everything else. */
+@Immutable
+data class SkinFonts(val title: FontChoice = FontChoice.Sans, val text: FontChoice = FontChoice.Sans) {
+    val isDefault: Boolean get() = title == FontChoice.Sans && text == FontChoice.Sans
+}
+
+/** Drift's type scale with the skin's fonts. */
+private fun typography(f: SkinFonts): Typography {
+    val t = Typography()
+    if (f.isDefault) return t
+    val big = f.title.family
+    val small = f.text.family
+    return t.copy(
+        displayLarge = t.displayLarge.copy(fontFamily = big),
+        displayMedium = t.displayMedium.copy(fontFamily = big),
+        displaySmall = t.displaySmall.copy(fontFamily = big),
+        headlineLarge = t.headlineLarge.copy(fontFamily = big),
+        headlineMedium = t.headlineMedium.copy(fontFamily = big),
+        headlineSmall = t.headlineSmall.copy(fontFamily = big),
+        titleLarge = t.titleLarge.copy(fontFamily = big),
+        titleMedium = t.titleMedium.copy(fontFamily = small),
+        titleSmall = t.titleSmall.copy(fontFamily = small),
+        bodyLarge = t.bodyLarge.copy(fontFamily = small),
+        bodyMedium = t.bodyMedium.copy(fontFamily = small),
+        bodySmall = t.bodySmall.copy(fontFamily = small),
+        labelLarge = t.labelLarge.copy(fontFamily = small),
+        labelMedium = t.labelMedium.copy(fontFamily = small),
+        labelSmall = t.labelSmall.copy(fontFamily = small),
+    )
+}
 
 // Drift's original colour names, now read from the skin, so existing code reads the same.
 // Outside Compose (draw lambdas, remember blocks), read them into a local first.
@@ -91,7 +149,15 @@ fun DriftTheme(skin: Skin = Skin.Base, art: Map<String, androidx.compose.ui.grap
         )
     }
     CompositionLocalProvider(LocalSkin provides skin, LocalSkinArt provides art) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        if (skin.fonts.isDefault) {
+            MaterialTheme(colorScheme = scheme, content = content)
+        } else {
+            val type = remember(skin.fonts) { typography(skin.fonts) }
+            // Text that doesn't name a style follows the skin's text font too.
+            MaterialTheme(colorScheme = scheme, typography = type) {
+                androidx.compose.material3.ProvideTextStyle(type.bodyLarge, content)
+            }
+        }
     }
 }
 

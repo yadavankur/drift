@@ -1,0 +1,19 @@
+{
+  "format": "drift-skin",
+  "version": 1,
+  "name": "Brutal",
+  "author": "Drift",
+  "layout": "brutal",
+  "fonts": { "title": "bebas", "text": "sans" },
+  "emblem": "⚠️",
+  "colors": {
+    "background": "#0A0A0A",
+    "surface": "#1A1A1A",
+    "accent": "#FF3B30",
+    "accent2": "#FFD400",
+    "accent3": "#FFFFFF",
+    "textLo": "#B5B5B5",
+    "textHi": "#FFFFFF"
+  },
+  "backdrop": { "glow": "off" }
+}

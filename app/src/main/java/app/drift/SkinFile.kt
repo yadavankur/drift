@@ -87,7 +87,24 @@ object SkinFile {
         val emblem = o.opt("emblem")?.let { e ->
             (e as? String)?.let { EmojiText.clean(it) } ?: run { notes += "emblem should be one emoji"; null }
         }.orEmpty()
-        return Result.Ok(Skin(name = name, colors = colors, author = author, decor = decor, pictures = pictures, emblem = emblem), notes, files)
+        val layout = o.opt("layout")?.let { l ->
+            PlayerLayout.entries.firstOrNull { it.id == l } ?: run {
+                notes += "layout: \u201C$l\u201D isn't one of ${PlayerLayout.entries.joinToString { it.id }}"; null
+            }
+        } ?: PlayerLayout.Drift
+        val fonts = o.optJSONObject("fonts")?.let { fo ->
+            fun font(key: String): FontChoice {
+                val v = fo.opt(key) ?: return FontChoice.Sans
+                return FontChoice.entries.firstOrNull { it.id == v } ?: run {
+                    notes += "fonts.$key: \u201C$v\u201D isn't one of ${FontChoice.entries.joinToString { it.id }}"; FontChoice.Sans
+                }
+            }
+            SkinFonts(title = font("title"), text = font("text"))
+        } ?: SkinFonts()
+        return Result.Ok(
+            Skin(name = name, colors = colors, author = author, decor = decor, pictures = pictures, emblem = emblem, layout = layout, fonts = fonts),
+            notes, files,
+        )
     }
 
     /**
@@ -181,6 +198,8 @@ object SkinFile {
             .put("name", skin.name)
         if (skin.author.isNotEmpty()) o.put("author", skin.author)
         if (skin.emblem.isNotEmpty()) o.put("emblem", skin.emblem)
+        if (skin.layout != PlayerLayout.Drift) o.put("layout", skin.layout.id)
+        if (!skin.fonts.isDefault) o.put("fonts", JSONObject().put("title", skin.fonts.title.id).put("text", skin.fonts.text.id))
         o.put(
             "colors", JSONObject()
                 .put("background", formatColor(c.background))
