@@ -1,0 +1,254 @@
+package app.drift
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.security.cert.X509Certificate
+import java.text.DateFormat
+
+/**
+ * Music servers (#56): add a Navidrome / Subsonic server, check it, trust a self-signed certificate
+ * after you've seen its fingerprint, refresh or remove it. Shared by every listener; Guest never sees it.
+ */
+@Composable
+fun ServersDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf(Remote.servers(context)) }
+    var adding by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var askTrust by remember { mutableStateOf<Pair<Remote.Server, X509Certificate>?>(null) }
+    var pendingSecret by remember { mutableStateOf("") }
+
+    fun counts(s: Remote.Server) = Remote.tracks(context).count { it.key.startsWith("srv:${s.id}:") }
+
+    /** Check the login, then fetch the song list. On an unknown certificate, ask before trusting it. */
+    fun connect(s: Remote.Server, secret: String, isNew: Boolean) {
+        busy = "Connecting to ${s.name}…"
+        message = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    Remote.put(context, s, secret)
+                    Remote.test(context, s)
+                    Remote.refresh(context, s)
+                }
+            }
+            busy = null
+            result.onSuccess { n ->
+                list = Remote.servers(context)
+                message = "${s.name}: $n songs"
+                adding = false
+                onChanged()
+            }.onFailure { e ->
+                if (Trust.isUntrustedCert(e)) {
+                    val port = Uri.parse(s.url).port.takeIf { it > 0 } ?: 443
+                    val cert = withContext(Dispatchers.IO) { Trust.peekCertificate(s.host, port) }
+                    if (cert != null) {
+                        pendingSecret = secret
+                        askTrust = s to cert
+                        return@onFailure
+                    }
+                }
+                // Don't keep a server that doesn't work (unless it was already there).
+                if (isNew) withContext(Dispatchers.IO) { Remote.remove(context, s.id) }
+                list = Remote.servers(context)
+                message = if (Trust.isUntrustedCert(e)) "Couldn't check ${s.name}'s certificate" else e.message ?: "Couldn't connect"
+            }
+        }
+    }
+
+    askTrust?.let { (s, cert) ->
+        val fp = Trust.fingerprint(cert)
+        AlertDialog(
+            onDismissRequest = { askTrust = null },
+            containerColor = Deep,
+            title = { Text("Trust this server?", color = TextHi) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "${s.host} uses a certificate Android doesn't know (normal for a home server). " +
+                            "Only trust it if this is your server. Drift will then accept this exact certificate " +
+                            "for this server and refuse any other.",
+                        color = Mist,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("Issued to: ${Subsonic.clean(cert.subjectX500Principal.name, 120)}", color = TextHi,
+                        style = MaterialTheme.typography.bodySmall)
+                    Text("Valid until: ${DateFormat.getDateInstance().format(cert.notAfter)}", color = TextHi,
+                        style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                    Text("SHA-256 fingerprint", color = Mist, style = MaterialTheme.typography.labelMedium)
+                    Text(fp, color = Amber, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askTrust = null
+                    connect(s.copy(pins = (s.pins + fp).distinct()), pendingSecret, isNew = true)
+                }) { Text("Trust", color = Coral) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    askTrust = null
+                    scope.launch { withContext(Dispatchers.IO) { Remote.remove(context, s.id) }; list = Remote.servers(context) }
+                    message = "Not trusted. Nothing was sent to the server."
+                }) { Text("Cancel", color = Mist) }
+            },
+        )
+        return
+    }
+
+    if (adding) {
+        AddServerDialog(
+            busy = busy,
+            error = message,
+            onAdd = { s, secret -> connect(s, secret, isNew = true) },
+            onDismiss = { adding = false; message = null },
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("Music servers", color = TextHi) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (list.isEmpty()) {
+                    Text(
+                        "Play music stored on your PC or NAS through Navidrome (or another Subsonic server). " +
+                            "Everyone on this phone shares the servers. HTTPS only.",
+                        color = Mist,
+                    )
+                }
+                list.forEach { s ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(s.name, color = TextHi, fontWeight = FontWeight.SemiBold)
+                        Text("${s.url} · ${s.user.ifEmpty { "API key" }}", color = Mist, style = MaterialTheme.typography.bodySmall)
+                        Text("${counts(s)} songs" + if (s.pins.isNotEmpty()) " · trusted certificate" else "",
+                            color = Mist, style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(enabled = busy == null, onClick = {
+                                busy = "Refreshing ${s.name}…"
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) { runCatching { Remote.refresh(context, s) } }
+                                    busy = null
+                                    message = r.fold({ "${s.name}: $it songs" }, { it.message ?: "Couldn't refresh" })
+                                    if (r.isSuccess) onChanged()
+                                }
+                            }) { Text("Refresh", color = Foam) }
+                            TextButton(enabled = busy == null, onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { Remote.remove(context, s.id) }
+                                    list = Remote.servers(context)
+                                    message = "Removed ${s.name}, its login and its cached songs"
+                                    onChanged()
+                                }
+                            }) { Text("Remove", color = Danger) }
+                        }
+                    }
+                }
+                busy?.let { Text(it, color = Amber) }
+                message?.let { Text(it, color = Foam) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { adding = true; message = null }) { Text("Add server", color = Coral) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = Mist) } },
+    )
+}
+
+@Composable
+private fun AddServerDialog(
+    busy: String?,
+    error: String?,
+    onAdd: (Remote.Server, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf("Home") }
+    var url by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var useKey by remember { mutableStateOf(false) }
+    var secret by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val colors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = TextHi, unfocusedTextColor = TextHi,
+        focusedBorderColor = Coral, focusedLabelColor = Coral, cursorColor = Coral,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Deep,
+        title = { Text("Add a music server", color = TextHi) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, colors = colors,
+                    modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(url, { url = it.take(300) }, label = { Text("Address (https://…)") }, singleLine = true,
+                    colors = colors, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    TextButton(onClick = { useKey = false }) { Text("Password", color = if (!useKey) Coral else Mist) }
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(onClick = { useKey = true }) { Text("API key", color = if (useKey) Coral else Mist) }
+                }
+                if (!useKey) {
+                    OutlinedTextField(user, { user = it.take(100) }, label = { Text("Username") }, singleLine = true,
+                        colors = colors, modifier = Modifier.fillMaxWidth())
+                }
+                OutlinedTextField(secret, { secret = it.take(500) }, label = { Text(if (useKey) "API key" else "Password") },
+                    singleLine = true, colors = colors, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Your password or key is encrypted on this phone, never shown again, and never included in backups.",
+                    color = Mist, style = MaterialTheme.typography.bodySmall,
+                )
+                (problem ?: error)?.let { Text(it, color = Danger, modifier = Modifier.padding(top = 6.dp)) }
+                busy?.let { Text(it, color = Amber, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = busy == null, onClick = {
+                problem = null
+                val base = runCatching { Subsonic.normaliseUrl(url) }.getOrElse { problem = it.message; null } ?: return@TextButton
+                if (secret.isBlank()) { problem = if (useKey) "Enter the API key" else "Enter the password"; return@TextButton }
+                if (!useKey && user.isBlank()) { problem = "Enter the username"; return@TextButton }
+                onAdd(Remote.Server(Remote.newId(), name.trim().ifEmpty { "Server" }, base, if (useKey) "" else user.trim(), useKey), secret)
+            }) { Text("Connect", color = Coral) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
+    )
+}

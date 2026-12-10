@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Edit
@@ -195,6 +196,7 @@ fun ListenerSheet(
     animations: Boolean,
     onToggleAnimations: () -> Unit,
     onDismiss: () -> Unit,
+    onServers: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Deep) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -266,6 +268,7 @@ fun ListenerSheet(
                 SheetRow(Icons.Rounded.Backup, "Back up my Drift data…", onClick = onBackup)
                 SheetRow(Icons.Rounded.Restore, "Restore from a backup…", onClick = onRestore)
                 SheetRow(Icons.Rounded.Refresh, "Rescan music folder", onClick = onRescan)
+                if (onServers != null) SheetRow(Icons.Rounded.Cloud, "Music servers", onClick = onServers)
                 SheetRow(Icons.Rounded.Shuffle, "Plain random shuffle", checked = plainShuffle, onClick = onTogglePlain)
                 SheetRow(Icons.Rounded.AutoAwesome, "Animations", checked = animations, onClick = onToggleAnimations)
             }

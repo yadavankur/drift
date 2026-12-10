@@ -1526,6 +1526,7 @@ internal fun Header(
     // Over the header: the band with the listener's name after a switch.
     ListenerStrip()
     }
+    var servers by remember { mutableStateOf(false) }
     if (menu) {
         ListenerSheet(
             names = profileNames,
@@ -1540,8 +1541,11 @@ internal fun Header(
             animations = animations,
             onToggleAnimations = onToggleAnimations,
             onDismiss = { menu = false },
+            // Music servers (#56): shared, so Guest can't see or change them.
+            onServers = if (currentProfile != Profiles.GUEST) ({ menu = false; servers = true }) else null,
         )
     }
+    if (servers) ServersDialog(onChanged = { Catalog.invalidate(); onRescan() }, onDismiss = { servers = false })
 }
 
 @Composable
