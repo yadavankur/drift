@@ -9,7 +9,7 @@ import android.os.Looper
 /** Finds other phones sharing Drift on this Wi-Fi (#60). Returns a function that stops looking. */
 object PhoneFinder {
     @Suppress("DEPRECATION")
-    fun start(context: Context, onFound: (name: String, url: String) -> Unit): () -> Unit {
+    fun start(context: Context, type: String = ShareServer.SERVICE_TYPE, onFound: (name: String, url: String) -> Unit): () -> Unit {
         val mgr = context.getSystemService(Context.NSD_SERVICE) as NsdManager
         val main = Handler(Looper.getMainLooper())
         val listener = object : NsdManager.DiscoveryListener {
@@ -34,7 +34,7 @@ object PhoneFinder {
                 }
             }
         }
-        runCatching { mgr.discoverServices(ShareServer.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
+        runCatching { mgr.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener) }
         return { runCatching { mgr.stopServiceDiscovery(listener) } }
     }
 }

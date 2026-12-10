@@ -1550,6 +1550,7 @@ internal fun Header(
     var servers by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    var remoteScreen by remember { mutableStateOf(false) }
     if (menu) {
         ListenerSheet(
             names = profileNames,
@@ -1569,9 +1570,12 @@ internal fun Header(
             // Sharing this phone's music on Wi-Fi (bold setting); not for Guest either.
             onShare = if (currentProfile != Profiles.GUEST && Features.share.value) ({ menu = false; sharing = true }) else null,
             onHelp = { menu = false; help = true },
+            // Remote control (#67): bold setting; not for Guest.
+            onRemote = if (currentProfile != Profiles.GUEST && Features.remote.value) ({ menu = false; remoteScreen = true }) else null,
         )
     }
     if (help) HelpScreen(onClose = { help = false })
+    if (remoteScreen) RemoteScreen(onClose = { remoteScreen = false })
     if (servers) ServersDialog(onChanged = { Catalog.invalidate(); onRescan() }, onDismiss = { servers = false })
     if (sharing) ShareDialog(onDismiss = { sharing = false })
 }
