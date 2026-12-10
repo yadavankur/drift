@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.43", listOf("🎃 Seasonal looks now use emoji: diyas, lanterns, pumpkins, mooncakes…", "🚗 In the car, Drift's own cover tiles carry the season's emoji (real covers stay as they are)", "Skin files can use emoji shapes and an \"emblem\"")),
         Release("0.42", listOf("🎉 Seasonal looks: small decorations for Christmas, New Year, Halloween, Easter, Diwali, Holi, Eid, Lunar New Year and Mid-Autumn", "Each listener can switch them off; your own skin always wins", "Dates are worked out on the phone, no internet needed")),
         Release("0.41", listOf("Drift to Drift: add a sharing phone under Music servers → Drift phone", "Share window: QR code and Copy buttons", "Sharing phones are found on the Wi-Fi automatically")),
         Release("0.40", listOf("Music servers: play from Navidrome / Subsonic on your PC or NAS", "Logins encrypted on the phone, HTTPS only, never in backups", "Recently played server songs keep playing offline", "♥ server songs kept on the phone (Wi-Fi), with proper fades", "Server covers; song lists refresh daily; unplayable songs are skipped", "Jellyfin servers too", "Stream on mobile data switch; server copies of phone songs hidden", "Share on Wi-Fi: others listen in a browser with a code", "Both live in the settings for the bold, off until you switch them on")),
