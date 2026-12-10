@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "Lunar New Year", "motion": "calm",
+  "hangings": { "shape": "circle", "count": 5, "size": [8, 11], "colors": ["#E53935"], "glow": true, "where": "top" },
+  "particles": { "shape": "spark", "count": 20, "size": [3, 5], "opacity": [0.4, 0.9], "colors": ["#FFD86B"], "speed": 0.35, "direction": "drift", "glow": true },
+  "halo": { "shape": "petal", "repeat": 10, "radius": 1.4, "size": [5, 7], "colors": ["#E53935", "#FFD86B"], "spin": "slow" } }

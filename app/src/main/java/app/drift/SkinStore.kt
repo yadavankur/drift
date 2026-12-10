@@ -71,8 +71,31 @@ object SkinStore {
     fun files(context: Context): List<File> =
         (0 until Profiles.LISTENERS).map { file(context, it) }.filter { it.isFile }
 
-    /** The shown skin: what's being tried, or the listener's own. */
-    fun shown(): Skin = preview.value ?: current.value
+    /** Today's seasonal look (#59), if a festival is on; picked once when Drift starts. */
+    val seasonal = mutableStateOf<Skin?>(null)
+    /** Whether this listener wants seasonal looks (Guest follows the first listener). */
+    val seasonalOn = mutableStateOf(true)
+    var festival: Festival? = null
+        private set
+
+    /** The shown skin: what's being tried, the listener's own, a seasonal look, or Drift's. */
+    fun shown(): Skin = preview.value
+        ?: current.value.takeIf { it != Skin.Base }
+        ?: seasonal.value?.takeIf { seasonalOn.value }
+        ?: Skin.Base
+
+    /** A built-in seasonal look: Drift's colours with the festival's shapes. */
+    fun seasonalSkin(context: Context, f: Festival): Skin? = try {
+        val bytes = context.assets.open("seasonal/${f.id}.json").use { SafeZip.readCapped(it, 64 * 1024) }
+        (SkinFile.read(bytes) as? SkinFile.Result.Ok)?.let { Skin.Base.copy(name = "${f.emoji} ${f.title}", decor = it.skin.decor) }
+    } catch (e: Throwable) {
+        null
+    }
+
+    fun setSeasonal(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("seasonal_p${slot()}", on).apply()
+        seasonalOn.value = on
+    }
 
     /** The shown skin's decoded pictures. */
     fun shownArt(): Map<String, ImageBitmap> = if (preview.value != null) previewArt.value else currentArt.value
@@ -118,12 +141,25 @@ object SkinStore {
                 notice.value = "Drift closed unexpectedly with your skin on, so it's back to Drift's own look."
             }
         }
+        // Seasonal look: decided once per start (overlapping festivals: one at random).
+        festival = runCatching { Seasonal.pick(java.time.LocalDate.now()) }.getOrNull()
+        seasonal.value = festival?.let { seasonalSkin(app, it) }
         reload(app)
         Profiles.addListener { reload(app) }
+        // Say so once per festival a year, if it's what's showing.
+        val f = festival
+        if (f != null && notice.value == null && shown() == seasonal.value) {
+            val key = "${f.id}-${java.time.LocalDate.now().year}"
+            if (prefs.getString("seasonal_seen", null) != key) {
+                prefs.edit().putString("seasonal_seen", key).apply()
+                notice.value = "${f.emoji} ${f.title} look is on for a few days. Turn it off any time: tap your circle, then Seasonal looks."
+            }
+        }
     }
 
     fun reload(context: Context) {
         undo()
+        seasonalOn.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("seasonal_p${slot()}", true)
         val p = load(context, slot())
         currentArt.value = p?.art.orEmpty()
         current.value = p?.skin ?: Skin.Base
@@ -188,7 +224,8 @@ object SkinStore {
     /** While a skin other than Drift's is on screen, remember that, in case it takes Drift down. */
     fun guard(context: Context, on: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val custom = shown() != Skin.Base
+        // Only skins from files can go wrong; Drift's built-in seasonal looks don't count.
+        val custom = preview.value != null || current.value != Skin.Base
         if (on && custom) {
             prefs.edit().putInt(GUARD, if (preview.value != null) GUARD_PREVIEW else slot()).commit()
         } else if (prefs.contains(GUARD)) {

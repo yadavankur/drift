@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Backup
@@ -289,6 +290,16 @@ fun ListenerSheet(
                 if (current == Profiles.GUEST) {
                     SheetRow(Icons.Rounded.Palette, "Guest uses ${Profiles.name(0)}'s skin (\u201C${skin.name}\u201D)") {}
                 } else {
+                    // Seasonal looks (#59): small built-in decorations around a few festivals.
+                    val fest = SkinStore.festival
+                    val label = when {
+                        fest == null -> "Seasonal looks"
+                        skin != Skin.Base -> "Seasonal looks (${fest.title}: your skin wins)"
+                        else -> "Seasonal looks (${fest.emoji} ${fest.title} now)"
+                    }
+                    SheetRow(Icons.Rounded.Celebration, label, checked = SkinStore.seasonalOn.value) {
+                        SkinStore.setSeasonal(context, !SkinStore.seasonalOn.value)
+                    }
                     SheetRow(Icons.Rounded.Palette, "Load a skin file…") {
                         SkinStore.request.value = SkinStore.Request.Load
                         onDismiss()

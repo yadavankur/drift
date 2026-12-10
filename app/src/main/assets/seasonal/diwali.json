@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "Diwali", "motion": "calm",
+  "hangings": { "shape": "diamond", "count": 9, "size": [5, 7], "colors": ["#FFB347", "#FF6B3D", "#FFD86B"], "glow": true, "where": "top" },
+  "particles": { "shape": "circle", "count": 32, "size": [1.5, 3.5], "opacity": [0.4, 1], "colors": ["#FFB347", "#FFD86B", "#FF8A3D"], "speed": 0.6, "direction": "rise", "glow": true, "react": "beat" },
+  "halo": { "shape": "drop", "repeat": 10, "radius": 1.4, "size": [5, 7], "colors": ["#FFD86B", "#FF8A3D"], "glow": true, "spin": "slow" } }

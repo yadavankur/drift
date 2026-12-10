@@ -45,6 +45,17 @@ class SkinShots {
 
     @Test fun winter() = shot(skin("winter-solstice.json"))
     @Test fun diwali() = shot(skin("diwali.json"))
+
+    /** The built-in seasonal looks (#59): Drift's colours plus each festival's shapes. */
+    @Test fun seasonal() {
+        for (f in Festival.entries) {
+            val r = SkinFile.read(File("src/main/assets/seasonal/${f.id}.json").readBytes()) as SkinFile.Result.Ok
+            val skin = Skin.Base.copy(name = f.title, decor = r.skin.decor)
+            paparazzi.snapshot(name = f.id) {
+                CompositionLocalProvider(LocalInspectionMode provides true) { DriftTheme(skin) { Now() } }
+            }
+        }
+    }
     @Test fun frost() {
         val p = SkinArt.prepare(SkinFile.read(File("../docs/skins/winter-frost.driftskin").readBytes()) as SkinFile.Result.Ok)
         check(p.notes.isEmpty()) { p.notes.toString() }

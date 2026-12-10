@@ -4,7 +4,7 @@ name: Skins look unchanged
 # and on this branch with the invented demo library, and fails if any pixel differs.
 on:
   push:
-    branches: [skins]
+    branches: ["skins*"]
   workflow_dispatch:
 
 permissions:

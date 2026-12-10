@@ -1,0 +1,5 @@
+{ "format": "drift-skin", "version": 1, "name": "Eid", "motion": "calm",
+  "hangings": { "shape": "star", "points": 5, "count": 5, "size": [5, 8], "colors": ["#FFD86B"], "glow": true, "where": "top" },
+  "corners": { "shape": "crescent", "count": 1, "size": [26, 26], "colors": ["#FFE9A8"], "glow": true, "where": ["topRight"] },
+  "particles": { "shape": "spark", "count": 18, "size": [3, 5], "opacity": [0.4, 0.9], "colors": ["#FFD86B", "#FFFFFF"], "speed": 0.3, "direction": "drift", "glow": true },
+  "halo": { "shape": "star", "points": 8, "repeat": 8, "radius": 1.45, "size": [4, 6], "colors": ["#FFD86B"], "spin": "slow" } }
