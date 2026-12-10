@@ -279,8 +279,22 @@ fun TuningScreen(
                 onChange(rules.copy(maxOverlapSec = it.toDouble()))
             }
 
-            Section("Network")
             val ctx = androidx.compose.ui.platform.LocalContext.current
+            Section("Listeners")
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Family listeners", color = TextHi)
+                    Text("Up to three listeners and a Guest, each with their own shuffle. Off is \"Just me\": the others are hidden, not deleted.",
+                        color = Mist, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = !Profiles.solo.value,
+                    onCheckedChange = { Profiles.setSolo(ctx, !it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Coral, checkedThumbColor = Ink),
+                )
+            }
+
+            Section("Network")
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Music servers", color = TextHi)

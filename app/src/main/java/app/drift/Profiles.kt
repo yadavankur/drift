@@ -3,6 +3,7 @@ package app.drift
 import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import org.json.JSONArray
 
 /**
@@ -26,6 +27,12 @@ object Profiles {
     val current = mutableIntStateOf(0)
     val names = mutableStateListOf<String>().apply { addAll(defaults) }
 
+    /** "Just me" (#46): only the first listener shows. The others' data stays, just hidden. */
+    val solo = mutableStateOf(false)
+
+    /** False until the first-launch setup has been answered (#46). Observable by the UI. */
+    val setupDone = mutableStateOf(true)
+
     private var loaded = false
     private val listeners = mutableListOf<() -> Unit>()
 
@@ -34,6 +41,11 @@ object Profiles {
         loaded = true
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         current.intValue = p.getInt("profile", 0).coerceIn(0, COUNT - 1)
+        solo.value = p.getBoolean("solo", false)
+        // Installs from before #46 already have a history or saw the tour: they skip setup.
+        val old = p.getBoolean("tour_seen", false) || java.io.File(context.filesDir, "scores.json").exists()
+        if (old && !p.contains("setup_done")) p.edit().putBoolean("setup_done", true).apply()
+        setupDone.value = old || p.getBoolean("setup_done", false)
         p.getString("profile_names", null)?.let { raw ->
             runCatching {
                 val a = JSONArray(raw)
@@ -78,7 +90,31 @@ object Profiles {
         listeners.toList().forEach { it() }
     }
 
-    fun next(context: Context) = switchTo(context, (current.intValue + 1) % COUNT)
+    fun next(context: Context) { if (!solo.value) switchTo(context, (current.intValue + 1) % COUNT) }
+
+    /** Everyone you can switch to from here, apart from the one listening (none in "Just me"). */
+    fun others(): List<Int> = if (solo.value) emptyList() else (0 until COUNT).filter { it != current.intValue }
+
+    /** Who shows up at all: everyone, or just the first listener. */
+    fun visible(): List<Int> = if (solo.value) listOf(0) else (0 until COUNT).toList()
+
+    fun setSolo(context: Context, on: Boolean) {
+        init(context)
+        solo.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("solo", on).apply()
+        if (on) switchTo(context, 0)
+        listeners.toList().forEach { it() }
+    }
+
+    /** The answer to the first-launch question: just me, or a family with these names. */
+    fun finishSetup(context: Context, family: Boolean, given: List<String>) {
+        init(context)
+        if (family) given.take(LISTENERS).forEachIndexed { i, n -> if (n.isNotBlank()) rename(context, i, n) }
+        else given.firstOrNull()?.takeIf { it.isNotBlank() }?.let { rename(context, 0, it) }
+        setSolo(context, !family)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("setup_done", true).apply()
+        setupDone.value = true
+    }
 
     fun rename(context: Context, i: Int, name: String) {
         val n = name.trim().take(24)

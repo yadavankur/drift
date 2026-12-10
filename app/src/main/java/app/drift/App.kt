@@ -626,7 +626,9 @@ fun DriftApp(controller: MediaController?) {
     BackHandler(enabled = showNow) { showNow = false }
     BackHandler(enabled = showTuning) { showTuning = false }
     // Once the music is found, the tutorial shows (just once). Back always ends it.
-    LaunchedEffect(granted, scanned) { if (granted && scanned && !Tour.seen(context)) Tour.start(context) }
+    // First-launch setup (#46) comes first; the tour waits for it.
+    val setupDone = Profiles.setupDone.value
+    LaunchedEffect(granted, scanned, setupDone) { if (granted && scanned && setupDone && !Tour.seen(context)) Tour.start(context) }
     BackHandler(enabled = Tour.active && !showNow && !showTuning) { Tour.finish() }
 
     Box(Modifier.fillMaxSize().background(Ink)) {
@@ -1044,6 +1046,8 @@ fun DriftApp(controller: MediaController?) {
 
         // The launch tutorial (#64), over everything, and out of the way while a full screen is open.
         if (Tour.active && !showNow && !showTuning) TourOverlay()
+        // Just me or family (#46), once, over everything.
+        if (granted && !setupDone) SetupScreen()
     }
 
     // ---------- sheets & dialogs ----------

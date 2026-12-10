@@ -19,13 +19,14 @@ class CarLibrary(private val context: Context) {
 
     fun children(parentId: String): List<MediaItem> = when {
         // Three tabs with icons (#55): Profiles first, For you, Lists.
-        parentId == "root" -> listOf(
-            tab("tab:profiles", "Profiles", R.drawable.ic_tab_profiles),
-            tab("tab:foryou", "For you", R.drawable.ic_tab_foryou),
-            tab("tab:playlists", "Lists", R.drawable.ic_tab_lists),
-        )
+        parentId == "root" -> buildList {
+            // "Just me" (#46) has no one to switch to, so no Profiles tab.
+            if (!Profiles.solo.value) add(tab("tab:profiles", "Profiles", R.drawable.ic_tab_profiles))
+            add(tab("tab:foryou", "For you", R.drawable.ic_tab_foryou))
+            add(tab("tab:playlists", "Lists", R.drawable.ic_tab_lists))
+        }
         // One tile per listener. Opening one switches to them (the song keeps playing) and shows their lists.
-        parentId == "tab:profiles" -> (0 until Profiles.COUNT).map { profileNode(it) }
+        parentId == "tab:profiles" -> Profiles.visible().map { profileNode(it) }
         parentId.startsWith("profile:") -> {
             val i = parentId.removePrefix("profile:").toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT }
             if (i != null && i != Profiles.current.intValue) Profiles.switchTo(context, i)

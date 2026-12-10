@@ -157,7 +157,7 @@ fun ListenerCircle(i: Int, size: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun ListenerAvatar(onClick: () -> Unit) {
     val cur = Profiles.current.intValue
-    val others = (0 until Profiles.COUNT).filter { it != cur }
+    val others = if (Profiles.solo.value) emptyList() else (0 until Profiles.COUNT).filter { it != cur }
     val size = 34.dp
     val peek = 4.dp
     val ink = Ink
@@ -255,9 +255,9 @@ fun ListenerSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // Everyone else.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink)) {
+            // Everyone else (nobody in "Just me", #46).
+            if (!Profiles.solo.value) Spacer(Modifier.height(12.dp))
+            if (!Profiles.solo.value) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink)) {
                 names.indices.filter { it != current }.forEach { i ->
                     Row(
                         Modifier
