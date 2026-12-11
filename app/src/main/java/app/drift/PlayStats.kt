@@ -58,6 +58,21 @@ object PlayStats {
         version.intValue++
     }
 
+    /**
+     * A song started playing: it goes to the top of Recently played straight away, even if it's
+     * skipped a second later. It only counts as a play (stats, shuffle) after 20 seconds.
+     */
+    fun seen(key: String) {
+        if (Profiles.isGuest()) return
+        if (key.startsWith("uri:")) return
+        if (history.firstOrNull() == key) return
+        history.remove(key)
+        history.add(0, key)
+        while (history.size > HISTORY_MAX) history.removeAt(history.size - 1)
+        save()
+        version.intValue++
+    }
+
     fun totalPlays(key: String): Int = total[key] ?: 0
 
     /** Plays in the last 30 days that started before [ms] (so the play in progress isn't counted). */
@@ -158,6 +173,7 @@ class PlayTracker(private val player: Player) : Player.Listener {
     private var accMs = 0L
     private var since = 0L
     private var counted = false
+    private var shown = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -184,6 +200,8 @@ class PlayTracker(private val player: Player) : Player.Listener {
         handler.removeCallbacks(tick)
         if (isPlaying) {
             if (key == null) key = keyOf(player.currentMediaItem)
+            // Into Recently played as soon as it plays at all.
+            if (!shown) { shown = true; key?.let { PlayStats.seen(it) } }
             since = SystemClock.elapsedRealtime()
             handler.postDelayed(tick, 2000)
         } else {
@@ -198,6 +216,8 @@ class PlayTracker(private val player: Player) : Player.Listener {
         key = keyOf(mediaItem)
         accMs = 0
         counted = false
+        shown = false
+        if (player.isPlaying) { shown = true; key?.let { PlayStats.seen(it) } }
         since = if (player.isPlaying) SystemClock.elapsedRealtime() else 0
         handler.removeCallbacks(tick)
         if (player.isPlaying) handler.postDelayed(tick, 2000)
