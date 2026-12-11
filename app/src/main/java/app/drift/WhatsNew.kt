@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.57", listOf("📶 Share on Wi-Fi: pick who's listening, and the web page takes their skin colours and fonts", "Shuffle there plays the way Drift would for them, with the next 3 songs on show", "Still read-only: nothing played in the browser changes anything on the phone")),
         Release("0.56.1", listOf("🕘 Recently played now shows every song that played, even ones you skipped straight away", "Plays still only count for the shuffle and stats after 20 seconds")),
         Release("0.56", listOf("👋 Welcome back: a quick hello in your colour when Drift starts, with the day's emoji", "Start your name with an emoji (like 🐼 Trisha) to get an emoji circle, like Guest's 👻", "Animations off turns the splashes off too")),
         Release("0.55.1", listOf("The listener sheet scrolls, so its last rows are reachable with big text or display size")),

@@ -218,6 +218,36 @@ object Scores {
     fun weight(k: String, fav: Boolean, inPlaylist: Boolean, r: Rules = rules): Double =
         breakdown(k, fav, inPlaylist, r).total
 
+    /**
+     * One listener's shuffle weights, read from their saved files (#71, the web player). Read-only:
+     * what's loaded for the phone stays as it is, and nothing is written. Same sums as [weight].
+     */
+    fun peekWeights(context: Context, profile: Int, keys: Collection<String>, fav: Set<String>, inList: Set<String>): Map<String, Double> {
+        val dir = context.applicationContext.filesDir
+        val p = profile.coerceIn(0, Profiles.COUNT - 1)
+        val sfx = Profiles.suffix(p)
+        val shared = readRules(File(dir, "rules.json")) ?: Rules.Balanced
+        val r = if (sfx.isEmpty()) shared else readRules(File(dir, "rules$sfx.json")) ?: Rules.Strict
+        if (r.plain) return keys.associateWith { 1.0 }
+        val o = runCatching { JSONObject(File(dir, "scores$sfx.json").readText()) }.getOrElse { JSONObject() }
+        fun ints(name: String) = HashMap<String, Int>().also { m -> o.optJSONObject(name)?.let { j -> j.keys().forEach { m[it] = j.optInt(it) } } }
+        fun longs(name: String) = HashMap<String, Long>().also { m -> o.optJSONObject(name)?.let { j -> j.keys().forEach { m[it] = j.optLong(it) } } }
+        val f = ints("fin"); val b = ints("bonus"); val s = ints("skips"); val n = ints("nudges")
+        val at = longs("lastAt"); val seen = longs("seenAt")
+        val total = o.optLong("plays")
+        return keys.associateWith { k ->
+            val raw = Math.pow(1 + r.finishBoost, ((f[k] ?: 0) + (b[k] ?: 0)).toDouble()) *
+                Math.pow((1 - r.skipPenalty).coerceAtLeast(0.01), (s[k] ?: 0).toDouble()) *
+                Math.pow(1 + r.nudgeStep, (n[k] ?: 0).toDouble())
+            val missed = if (r.missedLibraries <= 0) 1.0 else {
+                val libs = (total - (at[k] ?: seen[k] ?: total)).toDouble() / librarySize.coerceAtLeast(1) / r.missedLibraries
+                (1 + libs).coerceIn(1.0, r.missedCap.coerceAtLeast(1.0))
+            }
+            raw.coerceIn(1 / r.limit, r.limit) * missed *
+                (if (k in fav) r.favMul else 1.0) * (if (k in inList) r.playlistMul else 1.0)
+        }
+    }
+
     /** What a song has earned (no missed-you, no lucky boost): used for sparkles. */
     fun earned(k: String, fav: Boolean, inPlaylist: Boolean, r: Rules = rules): Double =
         listening(k, r) * (if (fav) r.favMul else 1.0) * (if (inPlaylist) r.playlistMul else 1.0)

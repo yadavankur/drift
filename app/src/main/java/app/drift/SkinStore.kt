@@ -186,6 +186,35 @@ object SkinStore {
         ?: seasonal.value?.takeIf { seasonalOn.value }
         ?: Skin.Base
 
+    private val webCache = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, Skin>>()
+
+    /**
+     * A listener's look for the Wi-Fi web player (#71), read from their saved file without
+     * touching what's on screen: their own skin, else today's seasonal look if they keep those
+     * on, else Drift's. Only colours, emblem and fonts are used there, so pictures aren't decoded.
+     */
+    fun webSkin(context: Context, profile: Int): Skin {
+        val s = slot(profile.coerceIn(0, Profiles.COUNT - 1))
+        val f = file(context, s)
+        val stamp = if (f.isFile) f.lastModified() else 0L
+        val own = webCache[s]?.takeIf { it.first == stamp }?.second ?: run {
+            val skin = if (stamp == 0L) Skin.Base else runCatching {
+                (SkinFile.read(f.inputStream().use { SafeZip.readCapped(it, SkinFile.LIMITS.maxInput) }) as? SkinFile.Result.Ok)?.skin
+            }.getOrNull() ?: Skin.Base
+            webCache[s] = stamp to skin
+            skin
+        }
+        if (own != Skin.Base) return own
+        val fest = festival ?: return Skin.Base
+        val on = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("seasonal_p$s", true)
+        return if (on) Skin.Base.copy(name = "${fest.emoji} ${fest.title}", emblem = fest.emoji) else Skin.Base
+    }
+
+    /** Whether titles talk like a pirate today for this listener (the web player, #71). */
+    fun pirateFor(context: Context, profile: Int): Boolean =
+        pirateDay.value && context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("seasonal_p${slot(profile.coerceIn(0, Profiles.COUNT - 1))}", true)
+
     /** A built-in seasonal look: Drift's colours with the festival's shapes. */
     fun seasonalSkin(context: Context, f: Festival): Skin? = try {
         val bytes = context.assets.open("seasonal/${f.id}.json").use { SafeZip.readCapped(it, 64 * 1024) }

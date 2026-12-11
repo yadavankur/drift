@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -221,7 +222,7 @@ object ShareServer {
         sb.append("Connection: close\r\n")
         sb.append("X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n")
         sb.append("Strict-Transport-Security: max-age=600\r\nCache-Control: no-store\r\n")
-        sb.append("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\r\n")
+        sb.append("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\r\n")
         extra.forEach { sb.append(it).append("\r\n") }
         sb.append("\r\n")
         return sb.toString().toByteArray()
@@ -260,6 +261,9 @@ object ShareServer {
         when {
             path == "/app.css" -> send(o, 200, "text/css; charset=utf-8", ShareWeb.CSS.toByteArray())
             path == "/app.js" -> send(o, 200, "text/javascript; charset=utf-8", ShareWeb.JS.toByteArray())
+            // A listener's skin colours and fonts (#71): public, like app.css, so the sign-in page matches.
+            path == "/skin.css" -> send(o, 200, "text/css; charset=utf-8", skinCss(query(r)["p"]).toByteArray())
+            path.startsWith("/f/") -> font(o, path.removePrefix("/f/"))
             path == "/login" && r.method == "POST" -> login(c, o, r)
             // Drift to Drift (#60): pair once with the code, then the Subsonic API with the key it gives.
             path == "/pair" && r.method == "POST" -> pair(c, o, r)
@@ -269,6 +273,7 @@ object ShareServer {
             !session(r) -> send(o, 401, "text/plain", "Sign in first".toByteArray())
             r.method != "GET" && r.method != "HEAD" -> send(o, 405, "text/plain", ByteArray(0))
             path == "/api/library" -> { mark(c); send(o, 200, "application/json", library().toByteArray()) }
+            path == "/api/weights" -> send(o, 200, "application/json", weights(query(r)["p"]).toByteArray())
             path.startsWith("/s/") -> { mark(c); song(o, r, path.removePrefix("/s/")) }
             path.startsWith("/a/") -> art(o, path.removePrefix("/a/"))
             else -> send(o, 404, "text/plain", ByteArray(0))
@@ -302,9 +307,13 @@ object ShareServer {
     private fun library(): String {
         val tracks = Catalog.base(app).filter { !it.isRemote }
         val ids = tracks.map { it.id }.toSet()
+        val pirateDay = (0 until Profiles.COUNT).any { SkinStore.pirateFor(app, it) }
         val songs = JSONArray()
         tracks.forEach { t ->
-            songs.put(JSONObject().put("id", t.id).put("t", t.title).put("s", t.subtitle).put("d", t.durationMs / 1000))
+            val j = JSONObject().put("id", t.id).put("t", t.title).put("s", t.subtitle).put("d", t.durationMs / 1000)
+            // Pirate titles are for showing only: search still uses the normal title (#71).
+            if (pirateDay) j.put("r", Seasonal.pirate(t.title))
+            songs.put(j)
         }
         val lists = JSONArray()
         PlaylistStore.peek()?.let { store ->
@@ -315,7 +324,87 @@ object ShareServer {
                 if (ls.isNotEmpty()) lists.put(JSONObject().put("n", p.name).put("ids", JSONArray(ls)))
             }
         }
-        return JSONObject().put("songs", songs).put("lists", lists).toString()
+        return JSONObject().put("songs", songs).put("lists", lists).put("who", who())
+            .put("day", SkinStore.festival?.emoji ?: "").toString()
+    }
+
+    /** Who can listen (#71): the phone's listeners and Guest, as the phone shows them. No passwords. */
+    private fun who(): JSONArray = JSONArray().also { a ->
+        val people = if (Profiles.solo.value) listOf(0) else (0 until Profiles.COUNT).toList()
+        people.forEach { i ->
+            val name = Profiles.name(i)
+            val emoji = emojiAvatar(i)
+            val plain = emoji?.let { name.removePrefix(it).trim() }?.ifEmpty { null } ?: name
+            a.put(JSONObject().put("i", i).put("n", plain).put("e", emoji ?: "")
+                .put("c", hex(listenerArgb(i).takeIf { i != Profiles.GUEST } ?: 0xFFECEFF5.toInt()))
+                .put("m", SkinStore.webSkin(app, i).emblem).put("r", SkinStore.pirateFor(app, i)))
+        }
+    }
+
+    private fun hex(argb: Int) = "#%06X".format(argb and 0xFFFFFF)
+
+    private fun profileOf(p: String?): Int = p?.toIntOrNull()?.takeIf { it in 0 until Profiles.COUNT } ?: 0
+
+    /** The listener's skin as CSS variables. Only hex colours and fixed font names go in, never skin text. */
+    private fun skinCss(p: String?): String {
+        val skin = SkinStore.webSkin(app, profileOf(p))
+        val c = skin.colors
+        fun h(x: androidx.compose.ui.graphics.Color) = hex(x.toArgb())
+        val sb = StringBuilder(":root{")
+        sb.append("color-scheme:").append(if (skin.isLight) "light" else "dark")
+        sb.append(";--ink:").append(h(c.background)).append(";--deep:").append(h(c.surface))
+        sb.append(";--coral:").append(h(c.accent)).append(";--amber:").append(h(c.accent2))
+        sb.append(";--foam:").append(h(c.accent3)).append(";--mist:").append(h(c.textLo))
+        sb.append(";--hi:").append(h(c.textHi))
+        sb.append(";--title:").append(fontStack(skin.fonts.title)).append(";--text:").append(fontStack(skin.fonts.text)).append("}\n")
+        (setOf(skin.fonts.title, skin.fonts.text)).forEach { f -> FONT_FILES[f]?.forEach { (file, bold) ->
+            sb.append("@font-face{font-family:'drift-${f.id}';src:url(/f/$file.ttf) format('truetype');font-weight:")
+                .append(if (bold) "700" else "400").append(";font-display:swap}\n")
+        } }
+        return sb.toString()
+    }
+
+    private fun fontStack(f: FontChoice): String = when (f) {
+        FontChoice.Sans -> "system-ui,sans-serif"
+        FontChoice.Serif -> "Georgia,serif"
+        FontChoice.Mono -> "ui-monospace,monospace"
+        else -> "'drift-${f.id}',system-ui,sans-serif"
+    }
+
+    /** Drift's bundled fonts (OFL), by the name the web page asks for. */
+    private val FONT_FILES = mapOf(
+        FontChoice.Orbitron to listOf("orbitron_regular" to false, "orbitron_bold" to true),
+        FontChoice.Cinzel to listOf("cinzel_regular" to false, "cinzel_bold" to true),
+        FontChoice.Bebas to listOf("bebas_regular" to false),
+    )
+    private val FONT_RES = mapOf(
+        "orbitron_regular.ttf" to R.font.orbitron_regular, "orbitron_bold.ttf" to R.font.orbitron_bold,
+        "cinzel_regular.ttf" to R.font.cinzel_regular, "cinzel_bold.ttf" to R.font.cinzel_bold,
+        "bebas_regular.ttf" to R.font.bebas_regular,
+    )
+
+    private fun font(o: OutputStream, name: String) {
+        val res = FONT_RES[name] ?: return send(o, 404, "text/plain", ByteArray(0))
+        val bytes = runCatching { app.resources.openRawResource(res).use { it.readBytes() } }.getOrNull()
+            ?: return send(o, 404, "text/plain", ByteArray(0))
+        send(o, 200, "font/ttf", bytes, listOf("Cache-Control: max-age=86400"))
+    }
+
+    /**
+     * One listener's smart-shuffle weights (#71), so the browser can shuffle the way Drift would
+     * for them. Read-only: playing on the web never changes them. Guest shuffles plainly.
+     */
+    private fun weights(p: String?): String {
+        val i = profileOf(p)
+        val w = JSONObject()
+        if (i == Profiles.GUEST) return JSONObject().put("w", w).toString()
+        val tracks = Catalog.base(app).filter { !it.isRemote }
+        val store = PlaylistStore.peek()
+        val fav = store?.get(Profiles.favId(i))?.entries?.map { it.key }?.toSet().orEmpty()
+        val inList = store?.playlistKeys().orEmpty()
+        val byKey = Scores.peekWeights(app, i, tracks.map { it.key }, fav, inList)
+        tracks.forEach { t -> w.put(t.id.toString(), Math.round((byKey[t.key] ?: 1.0) * 1000) / 1000.0) }
+        return JSONObject().put("w", w).toString()
     }
 
     private fun track(id: String): Track? =
