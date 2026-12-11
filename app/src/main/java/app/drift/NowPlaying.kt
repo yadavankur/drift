@@ -934,20 +934,21 @@ fun SymbolBurst(symbol: String, key: String) {
     LaunchedEffect(key) { p.animateTo(1f, tween(2200, easing = FastOutSlowInEasing)) }
     val frame = LocalMomentFrame.current
     if ((frame ?: p.value) >= 1f) return
+    // A bright core with a warm glow, so it shows over the play button too.
     val glow = Amber
     Text(
         symbol,
-        color = glow,
+        color = TextHi,
         fontWeight = FontWeight.Bold,
         style = MaterialTheme.typography.displaySmall.copy(
-            shadow = androidx.compose.ui.graphics.Shadow(glow, blurRadius = 28f),
+            shadow = androidx.compose.ui.graphics.Shadow(glow, blurRadius = 36f),
         ),
         modifier = Modifier.graphicsLayer {
             val v = frame ?: p.value
-            val s = 0.6f + 1.6f * v
+            val s = 0.8f + 1.4f * v
             scaleX = s
             scaleY = s
-            translationY = -70.dp.toPx() * v
+            translationY = -(30.dp.toPx() + 70.dp.toPx() * v)
             alpha = if (v < 0.15f) v / 0.15f else 1f - (v - 0.15f) / 0.85f
         },
     )
