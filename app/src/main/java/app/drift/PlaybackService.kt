@@ -174,12 +174,14 @@ class PlaybackService : MediaLibraryService() {
         return when (f) {
             Festival.Christmas, Festival.NewYear -> if (fav) R.drawable.ic_fav_star else R.drawable.ic_fav_border_star
             Festival.Eid -> if (fav) R.drawable.ic_fav_crescent else R.drawable.ic_fav_border_crescent
-            Festival.Diwali -> if (fav) R.drawable.ic_fav_flame else R.drawable.ic_fav_border_flame
+            Festival.Diwali, Festival.LightsSpirits -> if (fav) R.drawable.ic_fav_flame else R.drawable.ic_fav_border_flame
             Festival.LunarNewYear, Festival.MidAutumn -> if (fav) R.drawable.ic_fav_lantern else R.drawable.ic_fav_border_lantern
             Festival.Halloween -> if (fav) R.drawable.ic_fav_pumpkin else R.drawable.ic_fav_border_pumpkin
             Festival.Easter -> if (fav) R.drawable.ic_fav_egg else R.drawable.ic_fav_border_egg
             Festival.Holi -> if (fav) R.drawable.ic_fav_splash else R.drawable.ic_fav_border_splash
             null -> if (fav) R.drawable.ic_fav else R.drawable.ic_fav_border
+            // Fun days: a little star.
+            else -> if (fav) R.drawable.ic_fav_star else R.drawable.ic_fav_border_star
         }
     }
 
