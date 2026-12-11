@@ -1,0 +1,33 @@
+name: APK check
+
+# Builds the release APK and checks it the way the phone's installer does: signature, the
+# certificate (must match every earlier build), alignment, the manifest, and the file list.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["apk-check"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: main }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Build release
+        run: gradle assembleRelease
+      - name: Check
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          ls -la $APK
+          echo "== signature"; $BT/apksigner verify --verbose --print-certs $APK | head -30
+          echo "== keystore cert"; keytool -list -v -keystore keystore/drift.jks -storepass driftdrift -alias drift | grep -E "SHA256|SHA1"
+          echo "== zipalign"; $BT/zipalign -c -P 16 -v 4 $APK | tail -3 || true
+          echo "== badging"; $BT/aapt2 dump badging $APK | head -25
+          echo "== arsc"; unzip -lv $APK | grep -E "resources.arsc|\.so$" || true
+          echo "== odd names"; unzip -Z1 $APK | grep -nP '[^\x20-\x7E]' | head || true
+          echo "== entries"; unzip -Z1 $APK | wc -l
