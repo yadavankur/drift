@@ -112,7 +112,24 @@ object SkinStore {
     /** A short splash for a fun day, once on the day. */
     val splash = mutableStateOf<Splash?>(null)
 
-    class Splash(val emoji: String, val title: String, val line: String = "", val warp: Boolean = false)
+    class Splash(val emoji: String, val title: String, val line: String = "", val warp: Boolean = false, val welcome: Boolean = false)
+
+    /**
+     * The welcome splash (#70) when Drift starts: "Welcome back, Ankur" in the listener's colour,
+     * with the day's emoji (a festival or fun day), else the skin's emblem, the listener's own
+     * emoji, or 👋. It takes over a fun day's own splash. Not when Animations is off.
+     */
+    fun welcome(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("animations", true)) { splash.value = null; return }
+        val cur = Profiles.current.intValue
+        val day = splash.value
+        val f = liveFestival()
+        val emoji = day?.emoji ?: f?.emoji ?: shown().emblem.ifEmpty { null } ?: emojiAvatar(cur) ?: "👋"
+        val line = day?.title ?: f?.title ?: ""
+        val name = if (cur == Profiles.GUEST) "Guest" else Profiles.name(cur).let { n -> leadingEmoji(n)?.let { n.removePrefix(it).trim() } ?: n }
+        splash.value = Splash(emoji, "Welcome back, $name", line, warp = day?.warp == true, welcome = true)
+    }
 
     /**
      * Test date (hidden menu, #59): Drift's seasonal looks, moments and splashes act as if it were
@@ -154,7 +171,7 @@ object SkinStore {
             else -> null
         }
         splash.value = null
-        if (s != null && seasonalOn.value && (pirateDay.value || liveFestival() != null)) {
+        if (s != null && seasonalOn.value && prefs.getBoolean("animations", true) && (pirateDay.value || liveFestival() != null)) {
             val key = "splash-$day"
             if (testing || prefs.getString("splash_seen", null) != key) {
                 prefs.edit().putString("splash_seen", key).apply()
@@ -605,7 +622,9 @@ private fun GalleryCard(skin: Skin, subtitle: String, onClick: () -> Unit) {
 private fun FunDaySplash(s: SkinStore.Splash, onDone: () -> Unit) {
     val p = remember(s) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(s) {
-        p.animateTo(1f, androidx.compose.animation.core.tween(1700, easing = androidx.compose.animation.core.LinearEasing))
+        p.animateTo(1f, androidx.compose.animation.core.tween(if (s.welcome) 1400 else 1700, easing = androidx.compose.animation.core.LinearEasing))
+        // Then the band with the listener's name, as after a switch.
+        if (s.welcome) ListenerChipState.replay.intValue++
         onDone()
     }
     val v = p.value
@@ -614,13 +633,17 @@ private fun FunDaySplash(s: SkinStore.Splash, onDone: () -> Unit) {
         v > 0.8f -> (1f - v) / 0.2f
         else -> 1f
     }
-    val bg = Ink
-    val streak = Foam
+    // The welcome splash wears the listener's colour; a fun day's own splash, Drift's background.
+    val cur = Profiles.current.intValue
+    val back = if (s.welcome) bg(cur) else Ink
+    val ink = if (s.welcome) fg(cur) else TextHi
+    val soft = if (s.welcome) fg(cur).copy(alpha = 0.75f) else Mist
+    val streak = if (s.welcome) fg(cur) else Foam
     Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer { this.alpha = alpha }
-            .background(bg.copy(alpha = 0.96f))
+            .background(back.copy(alpha = if (s.welcome) 1f else 0.96f))
             .clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null,
@@ -647,13 +670,26 @@ private fun FunDaySplash(s: SkinStore.Splash, onDone: () -> Unit) {
                 }
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(s.emoji, fontSize = androidx.compose.ui.unit.TextUnit(64f, androidx.compose.ui.unit.TextUnitType.Sp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer {
+                // At the end, the welcome drifts up into the listener circle in the top corner.
+                if (s.welcome && v > 0.7f) {
+                    val k = (v - 0.7f) / 0.3f
+                    val sc = 1f - 0.85f * k
+                    scaleX = sc
+                    scaleY = sc
+                    translationX = size.width * 0.9f * k
+                    translationY = -size.height * 2.6f * k
+                }
+            },
+        ) {
+            Text(s.emoji, fontSize = androidx.compose.ui.unit.TextUnit(if (s.welcome) 96f else 64f, androidx.compose.ui.unit.TextUnitType.Sp))
             Spacer(Modifier.height(12.dp))
-            Text(s.title, color = TextHi, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(s.title, color = ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             if (s.line.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text(s.line, color = Mist, style = MaterialTheme.typography.bodyMedium)
+                Text(s.line, color = soft, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

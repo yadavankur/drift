@@ -83,6 +83,8 @@ import kotlinx.coroutines.delay
 object ListenerChipState {
     /** True while the coloured band with the name is showing. */
     val expanded = mutableStateOf(true)
+    /** Bump to show the band again (after the welcome splash, #70). */
+    val replay = androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 internal fun bg(i: Int): Color = if (i == Profiles.GUEST) Color.Black else listenerColor(i)
@@ -92,16 +94,37 @@ internal fun fg(i: Int): Color = if (i == Profiles.GUEST) Color.White else Skin.
 private fun edge(i: Int): Color = if (i == Profiles.GUEST) Color.White else listenerColor(i)
 
 internal fun initial(i: Int): String =
-    if (i == Profiles.GUEST) "👻" else Profiles.name(i).trim().let { n ->
+    if (i == Profiles.GUEST) "👻" else leadingEmoji(Profiles.name(i)) ?: Profiles.name(i).trim().let { n ->
         if (n.isEmpty()) "?" else String(Character.toChars(n.codePointAt(0))).uppercase()
     }
+
+/** A listener whose name starts with an emoji ("🐼 Trisha") gets it as their avatar, like Guest's 👻. */
+internal fun emojiAvatar(i: Int): String? = if (i == Profiles.GUEST) "👻" else leadingEmoji(Profiles.name(i))
+
+/** The emoji a name starts with (with its joiners, skin tones and variation marks), if it does. */
+internal fun leadingEmoji(name: String): String? {
+    val t = name.trim()
+    var end = 0
+    var i = 0
+    while (i < t.length && i < 16) {
+        val cp = t.codePointAt(i)
+        val next = i + Character.charCount(cp)
+        val part = cp == 0x200D || cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3 || cp in 0x1F3FB..0x1F3FF ||
+            cp in 0x1F1E6..0x1F1FF || cp in 0xE0020..0xE007F || Character.getType(cp) == Character.OTHER_SYMBOL.toInt()
+        if (!part) break
+        end = next
+        i = next
+    }
+    if (end == 0) return null
+    return EmojiText.clean(t.substring(0, end))
+}
 
 /** The band in the listener's colour with their full name, for a couple of seconds after a switch. */
 @Composable
 fun ListenerStrip() {
     val cur = Profiles.current.intValue
     var expanded by ListenerChipState.expanded
-    LaunchedEffect(cur) {
+    LaunchedEffect(cur, ListenerChipState.replay.intValue) {
         expanded = true
         delay(2_500)
         expanded = false
@@ -137,15 +160,19 @@ fun ListenerStrip() {
     }
 }
 
-/** A listener's circle: their colour and initial (👻 on black for Guest). */
+/**
+ * A listener's circle: their colour and initial. With an emoji (Guest's 👻, or a name that starts
+ * with one), a ring in their colour around the emoji on black, readable on any skin.
+ */
 @Composable
 fun ListenerCircle(i: Int, size: Dp, modifier: Modifier = Modifier) {
+    val emoji = emojiAvatar(i)
     Box(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(bg(i))
-            .then(if (i == Profiles.GUEST) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier),
+            .background(if (emoji != null) Color.Black else bg(i))
+            .then(if (emoji != null) Modifier.border(1.5.dp, edge(i), CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(

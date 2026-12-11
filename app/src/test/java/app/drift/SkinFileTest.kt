@@ -373,4 +373,14 @@ class SkinFileTest {
         assertTrue(SkinFile.contrast(r.skin.colors.textLo, r.skin.colors.surface) >= 4.5)
         assertFalse(Skin.Base.isLight)
     }
+
+    @Test
+    fun emojiAvatars() {
+        assertEquals("🐼", leadingEmoji("🐼 Trisha"))
+        assertEquals("🐼", leadingEmoji("🐼Trisha"))
+        assertEquals("👩‍🎤", leadingEmoji("👩‍🎤 Gunz"))
+        assertEquals(null, leadingEmoji("Ankur"))
+        assertEquals(null, leadingEmoji(""))
+        assertEquals(null, leadingEmoji("1 Direction"))
+    }
 }

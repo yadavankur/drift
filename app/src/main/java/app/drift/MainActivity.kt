@@ -29,6 +29,7 @@ class MainActivity : FragmentActivity() {
         Backup.checkFresh(this) // before anything creates Drift's files
         LastQueue.init(this)
         SkinStore.init(this) // each listener's skin (#24); a broken one falls back to Drift's look
+        if (savedInstanceState == null) SkinStore.welcome(this) // "Welcome back" on a fresh start (#70)
         Timers.schedule(this) // shows and re-arms any wake-up
         Features.load(this)
         // Music servers (#56): refresh song lists (daily, Wi-Fi) and the offline ♥ copies, in the background.
