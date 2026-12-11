@@ -1,0 +1,5 @@
+{ "format": "drift-skin", "version": 1, "name": "Pi Day", "motion": "calm",
+  "backdrop": { "glow": "fixed", "glowColors": ["#1E3A5A", "#24324A"] },
+  "frame": { "shape": "line", "around": "ring", "repeat": 60, "rings": 1, "radius": 1.12, "size": [3, 3], "colors": ["#8FB3D9"], "opacity": [0.5, 0.5] },
+  "particles": { "shape": "emoji", "emoji": ["🥧"], "count": 3, "size": [8, 10], "opacity": [0.6, 0.85], "speed": 0.15, "direction": "drift" },
+  "halo": { "shape": "ring", "repeat": 8, "radius": 1.32, "size": [3, 4], "colors": ["#FFD86B"], "spin": "slow" } }

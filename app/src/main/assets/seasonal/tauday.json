@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "Tau Day", "motion": "calm",
+  "backdrop": { "glow": "fixed", "glowColors": ["#2E1E5A", "#1E3A5A"] },
+  "frame": { "shape": "ring", "around": "ring", "repeat": 24, "radius": 1.1, "size": [3, 3], "colors": ["#B392F0"] },
+  "particles": { "shape": "emoji", "emoji": ["🥧"], "count": 6, "size": [8, 10], "opacity": [0.6, 0.85], "speed": 0.2, "direction": "drift" } }

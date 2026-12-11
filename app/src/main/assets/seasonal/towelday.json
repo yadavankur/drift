@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "Towel Day", "motion": "calm",
+  "backdrop": { "glow": "fixed", "glowColors": ["#1A3A6E", "#0E4A4A"] },
+  "particles": { "shape": "emoji", "emoji": ["🐋"], "count": 2, "size": [12, 15], "opacity": [0.8, 0.95], "speed": 0.12, "direction": "drift" },
+  "halo": { "shape": "spark", "repeat": 6, "radius": 1.35, "size": [4, 5], "colors": ["#FFE9A8"], "glow": true, "spin": "slow" } }

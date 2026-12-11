@@ -53,10 +53,10 @@ class SeasonalTest {
         assertTrue(Festival.Easter in Seasonal.active(d("2027-03-27")))
         assertTrue(Festival.Easter in Seasonal.active(d("2027-03-29")))
         assertTrue(Festival.Easter !in Seasonal.active(d("2027-03-30")))
-        // 2027: Diwali (~29 Oct) lands in Halloween week, so both are on and one is picked.
-        val both = Seasonal.active(d("2027-10-29"))
-        assertTrue(both.toString(), Festival.Diwali in both && Festival.Halloween in both)
-        assertTrue(Seasonal.pick(d("2027-10-29"), kotlin.random.Random(1)) in both)
+        // 2027: Diwali (~29 Oct) lands in Halloween week: together they're Lights & Spirits.
+        assertEquals(listOf(Festival.LightsSpirits), Seasonal.active(d("2027-10-29")))
+        assertEquals(Festival.LightsSpirits, Seasonal.pick(d("2027-10-29")))
+        assertEquals(Festival.Halloween, Seasonal.pick(d("2027-10-25")))
         assertEquals(null, Seasonal.pick(d("2027-07-01")))
     }
 
@@ -65,7 +65,7 @@ class SeasonalTest {
         var on = 0
         var day = d("2027-01-01")
         while (day.year == 2027) { if (Seasonal.active(day).isNotEmpty()) on++; day = day.plusDays(1) }
-        assertTrue("$on days", on in 38..50)
+        assertTrue("$on days", on in 40..62)
     }
 
     /** Every seasonal look is a clean skin file with shapes only. */
@@ -82,5 +82,46 @@ class SeasonalTest {
             assertTrue(f.id, styles.any { it.kind == ShapeKind.Emoji && it.emoji.isNotEmpty() })
             assertTrue(EmojiText.clean(f.emoji) != null)
         }
+    }
+
+    @Test
+    fun clashRules() {
+        // MAR10 beats Eid week (own day, and secular).
+        assertEquals(Festival.Mar10, Seasonal.pick(d("2027-03-10")))
+        // Pi Day beats Holi week; Holi on its own day.
+        assertEquals(Festival.PiDay, Seasonal.pick(d("2028-03-14")))
+        assertEquals(Festival.Holi, Seasonal.pick(d("2028-03-11")))
+        // Fun days on their own.
+        assertEquals(Festival.MayFourth, Seasonal.pick(d("2027-05-04")))
+        assertEquals(Festival.TowelDay, Seasonal.pick(d("2027-05-25")))
+        assertEquals(Festival.MoleDay, Seasonal.pick(d("2027-10-23")))
+        assertEquals(Festival.Fibonacci, Seasonal.pick(d("2027-11-23")))
+        assertEquals(Festival.EDay, Seasonal.pick(d("2027-02-07")))
+        assertEquals(Festival.TauDay, Seasonal.pick(d("2027-06-28")))
+        // Random only between two non-secular festivals, neither on its own day.
+        for (seed in 0..20) assertEquals(Festival.NewYear, Seasonal.pick(d("2027-01-01"), kotlin.random.Random(seed)))
+    }
+
+    @Test
+    fun moments() {
+        assertEquals(Moment.Burst("π"), Moments.at(Festival.PiDay, 194_000)?.second)
+        assertEquals(Moment.Burst("π"), Moments.at(Festival.PiDay, 196_400)?.second)
+        assertEquals(null, Moments.at(Festival.PiDay, 196_600))
+        assertEquals(null, Moments.at(Festival.PiDay, 193_900))
+        assertEquals(Moment.Banner("Don't Panic"), Moments.at(Festival.TowelDay, 42_500)?.second)
+        assertEquals(Moment.Walk("🍄"), Moments.at(Festival.Mar10, 190_000)?.second)
+        assertEquals(163, Moments.at(Festival.EDay, 163_100)?.first)
+        assertEquals(7, Moments.of(Festival.Fibonacci).size)
+        assertEquals(null, Moments.at(Festival.Christmas, 194_000))
+        assertEquals(null, Moments.at(null, 194_000))
+    }
+
+    @Test
+    fun pirate() {
+        assertEquals("Saltwaterrr Postcarrrds", Seasonal.pirate("Saltwater Postcards"))
+        assertEquals("Rrriver", Seasonal.pirate("River").let { it.substring(0, 7) })
+        assertEquals("Hey Jude", Seasonal.pirate("Hey Jude"))
+        assertTrue(Seasonal.isPirateDay(d("2027-09-19")))
+        assertTrue(!Seasonal.isPirateDay(d("2027-09-20")))
     }
 }

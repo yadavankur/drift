@@ -109,7 +109,10 @@ fun Track.toMediaItem(): MediaItem =
         .setUri(uri)
         .setMediaMetadata(
             // ☰ after the title when the song is in any of your lists (#55): which ones doesn't matter here.
-            MediaMetadata.Builder().setTitle(if (PlaylistStore.peek()?.playlistNamesFor(key)?.isNotEmpty() == true) "$title  ☰" else title)
+            // On Talk Like a Pirate Day the title rolls its r's, on screen only (#59).
+            MediaMetadata.Builder().setTitle((if (SkinStore.pirate()) Seasonal.pirate(title) else title).let {
+                if (PlaylistStore.peek()?.playlistNamesFor(key)?.isNotEmpty() == true) "$it  ☰" else it
+            })
                 .setArtist(playerLine())
                 .setArtworkUri(ArtProvider.uriForPlayer(this))
                 .setExtras(Bundle().apply { putString("key", key) })

@@ -96,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -201,6 +202,16 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
         animationSpec = infiniteRepeatable(tween(4000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breathe",
     )
+    // Fun days (#59): a 2–3 second moment when the song reaches its time, and a few all-day touches.
+    val fest = LocalFestival.current
+    val hit = if (state.isPlaying || androidx.compose.ui.platform.LocalInspectionMode.current) Moments.at(fest, state.positionMs) else null
+    val moment = hit?.second
+    val momentKey = hit?.let { "${state.track.id}-${it.first}" }
+    val seekFun = when {
+        fest == Festival.Mar10 -> SeekFun(dancer = "⭐", walker = (moment as? Moment.Walk)?.emoji, key = momentKey)
+        fest == Festival.MayFourth -> SeekFun(neon = Color(0xFF4FC3FF))
+        else -> null
+    }
     SkinStage(state, motion) { glowA ->
         Column(
             Modifier
@@ -216,13 +227,14 @@ fun DriftLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
             Spacer(Modifier.weight(1f))
             NowTitle(state, actions, motion)
             Spacer(Modifier.height(24.dp))
-            NowSeek(state, actions, motion)
+            NowSeek(state, actions, motion, seekFun)
             Spacer(Modifier.height(12.dp))
-            NowTransport(state, actions, motion, decor, accents)
+            NowTransport(state, actions, motion, decor, accents, burst = (moment as? Moment.Burst)?.symbol, burstKey = momentKey)
             Spacer(Modifier.height(8.dp))
             NowUpNext(state, actions)
             Spacer(Modifier.height(8.dp))
         }
+        (moment as? Moment.Banner)?.let { b -> MomentBanner(b.text, momentKey ?: "") }
     }
 }
 
@@ -548,9 +560,10 @@ fun NowTitle(state: PlayerState, actions: PlayerActions, motion: Motion) {
         Column(Modifier.weight(1f)) {
             val inAnyList = inLists.isNotEmpty()
             val albumColor = TextHi.copy(alpha = 0.72f)
-            val heading = remember(track.id, inAnyList, albumColor) {
+            val title = shownTitle(track.title)
+            val heading = remember(track.id, inAnyList, albumColor, title) {
                 androidx.compose.ui.text.buildAnnotatedString {
-                    append(track.title)
+                    append(title)
                     if (track.albumShown.isNotEmpty()) {
                         pushStyle(
                             androidx.compose.ui.text.SpanStyle(
@@ -687,43 +700,54 @@ fun NowTitle(state: PlayerState, actions: PlayerActions, motion: Motion) {
 
 /** The song's shape as a dotted seek bar (a plain slider until it's measured), and the times. */
 @Composable
-fun NowSeek(state: PlayerState, actions: PlayerActions, motion: Motion) {
+fun NowSeek(state: PlayerState, actions: PlayerActions, motion: Motion, fun_: SeekFun? = null) {
     val durationMs = state.durationMs
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     val frac = if (durationMs > 0) (state.positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val shape = motion.wave
-    if (shape != null) {
-        WaveSeek(
-            wave = shape,
-            progress = if (dragging) dragValue else frac,
-            pulse = motion.pulse,
-            onScrub = {
+    @Composable
+    fun Bar() {
+        if (shape != null) {
+            WaveSeek(
+                wave = shape,
+                progress = if (dragging) dragValue else frac,
+                pulse = motion.pulse,
+                onScrub = {
+                    dragging = true
+                    dragValue = it
+                },
+                onSeek = {
+                    actions.seek((it * durationMs).toLong())
+                    dragValue = it
+                    dragging = false
+                },
+                tint = fun_?.neon,
+            )
+        } else Slider(
+            value = if (dragging) dragValue else frac,
+            onValueChange = {
                 dragging = true
                 dragValue = it
             },
-            onSeek = {
-                actions.seek((it * durationMs).toLong())
-                dragValue = it
+            onValueChangeFinished = {
+                actions.seek((dragValue * durationMs).toLong())
                 dragging = false
             },
+            colors = SliderDefaults.colors(
+                thumbColor = fun_?.neon ?: Coral,
+                activeTrackColor = fun_?.neon ?: Coral,
+                inactiveTrackColor = Veil.copy(alpha = 0.15f),
+            ),
         )
-    } else Slider(
-        value = if (dragging) dragValue else frac,
-        onValueChange = {
-            dragging = true
-            dragValue = it
-        },
-        onValueChangeFinished = {
-            actions.seek((dragValue * durationMs).toLong())
-            dragging = false
-        },
-        colors = SliderDefaults.colors(
-            thumbColor = Coral,
-            activeTrackColor = Coral,
-            inactiveTrackColor = Veil.copy(alpha = 0.15f),
-        ),
-    )
+    }
+    if (fun_ != null) {
+        // A fun day's touches on the seek bar: a ⭐ dancing at the playhead, a 🍄 walking, a neon beam.
+        Box(Modifier.fillMaxWidth()) {
+            Bar()
+            SeekFunLayer(fun_, if (dragging) dragValue else frac, motion, Modifier.matchParentSize())
+        }
+    } else Bar()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val shown = if (dragging) (dragValue * durationMs).toLong() else state.positionMs
         Text(formatTime(shown), color = Mist, style = MaterialTheme.typography.labelMedium)
@@ -733,7 +757,15 @@ fun NowSeek(state: PlayerState, actions: PlayerActions, motion: Motion) {
 
 /** Shuffle, previous, play/pause (with the replay count), next, repeat, over the live waves. */
 @Composable
-fun NowTransport(state: PlayerState, actions: PlayerActions, motion: Motion, decor: Decor = Decor(), accents: List<Color> = emptyList()) {
+fun NowTransport(
+    state: PlayerState,
+    actions: PlayerActions,
+    motion: Motion,
+    decor: Decor = Decor(),
+    accents: List<Color> = emptyList(),
+    burst: String? = null,
+    burstKey: String? = null,
+) {
     Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
         if (motion.on) {
             LiveWaves(motion.time, motion.bass, motion.mids, motion.highs, Modifier.matchParentSize())
@@ -766,6 +798,9 @@ fun NowTransport(state: PlayerState, actions: PlayerActions, motion: Motion, dec
                         tint = Ink,
                         modifier = Modifier.size(42.dp),
                     )
+                }
+                if (burst != null && burstKey != null) {
+                    Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) { SymbolBurst(burst, burstKey) }
                 }
                 if (state.replays > 0) {
                     Box(
@@ -815,7 +850,7 @@ fun NowUpNext(state: PlayerState, actions: PlayerActions) {
         Text("UP NEXT", color = Mist, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
         Spacer(Modifier.size(12.dp))
         Text(
-            state.upNext?.title ?: "End of queue",
+            state.upNext?.title?.let { shownTitle(it) } ?: "End of queue",
             color = TextHi,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -842,4 +877,107 @@ fun PlayDecor(across: androidx.compose.ui.unit.Dp, motion: Motion, decor: Decor,
     decor.halo?.let { halo ->
         Canvas(Modifier.size(across)) { drawHalo(halo, accents, decorClock(decor, motion), radius = size.minDimension / 2) }
     }
+}
+
+// ---------- fun days (#59) ----------
+
+/** The fun day whose look is showing (provided at the top of the app), for moments and touches. */
+val LocalFestival = androidx.compose.runtime.staticCompositionLocalOf<Festival?> { null }
+/** For screenshots: draw moments at this point of their animation (0 to 1) instead of animating. */
+val LocalMomentFrame = androidx.compose.runtime.staticCompositionLocalOf<Float?> { null }
+/** Talk Like a Pirate Day is on for this listener. */
+val LocalPirate = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** A song title as shown on screen: on Talk Like a Pirate Day, its r's roll. */
+@Composable
+fun shownTitle(title: String): String = if (LocalPirate.current) Seasonal.pirate(title) else title
+
+/** All-day and moment touches for the seek bar. */
+class SeekFun(val dancer: String? = null, val walker: String? = null, val neon: Color? = null, val key: String? = null)
+
+@Composable
+private fun SeekFunLayer(f: SeekFun, progress: Float, motion: Motion, modifier: Modifier) {
+    val walk = remember(f.key) { Animatable(0f) }
+    LaunchedEffect(f.key) {
+        if (f.walker != null && f.key != null) walk.animateTo(1f, tween(Moments.LENGTH_MS.toInt(), easing = LinearEasing))
+    }
+    val frame = LocalMomentFrame.current
+    Canvas(modifier) {
+        val px = progress * size.width
+        f.dancer?.let { e ->
+            // Bounces on top of the waveform at the playhead, with the beat.
+            EmojiSprites.get(e)?.let { img ->
+                val s = 18.dp.toPx()
+                val hop = (6f + 12f * motion.pulse) * density + kotlin.math.abs(sin(motion.time * 5f)) * 4f * density
+                drawImage(img, dstOffset = IntOffset((px - s / 2).roundToInt(), (-s / 2 - hop).roundToInt()), dstSize = IntSize(s.roundToInt(), s.roundToInt()))
+            }
+        }
+        val w = f.walker
+        val wp = frame ?: walk.value
+        if (w != null && f.key != null && wp < 1f) {
+            // Pops out at the playhead, then walks along the bar with a little waddle.
+            EmojiSprites.get(w)?.let { img ->
+                val p = wp
+                val s = 22.dp.toPx() * (if (p < 0.1f) p / 0.1f else 1f)
+                val x = (px + p * size.width * 0.35f).coerceAtMost(size.width - s / 2)
+                val bob = kotlin.math.abs(sin(p * 28f)) * 3f * density
+                drawImage(img, dstOffset = IntOffset((x - s / 2).roundToInt(), (-s - bob).roundToInt()), dstSize = IntSize(s.roundToInt().coerceAtLeast(1), s.roundToInt().coerceAtLeast(1)))
+            }
+        }
+    }
+}
+
+/** A glowing symbol (π, e, τ…) that swells out of the play button and fades, in about 2 seconds. */
+@Composable
+fun SymbolBurst(symbol: String, key: String) {
+    val p = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) { p.animateTo(1f, tween(2200, easing = FastOutSlowInEasing)) }
+    val frame = LocalMomentFrame.current
+    if ((frame ?: p.value) >= 1f) return
+    val glow = Amber
+    Text(
+        symbol,
+        color = glow,
+        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.displaySmall.copy(
+            shadow = androidx.compose.ui.graphics.Shadow(glow, blurRadius = 28f),
+        ),
+        modifier = Modifier.graphicsLayer {
+            val v = frame ?: p.value
+            val s = 0.6f + 1.6f * v
+            scaleX = s
+            scaleY = s
+            translationY = -70.dp.toPx() * v
+            alpha = if (v < 0.15f) v / 0.15f else 1f - (v - 0.15f) / 0.85f
+        },
+    )
+}
+
+/** A few words fading in and out at the top ("Don't Panic"). */
+@Composable
+private fun BoxScope.MomentBanner(text: String, key: String) {
+    val p = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) { p.animateTo(1f, tween(Moments.LENGTH_MS.toInt(), easing = LinearEasing)) }
+    val frame = LocalMomentFrame.current
+    if ((frame ?: p.value) >= 1f) return
+    Text(
+        text,
+        color = Amber,
+        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.headlineMedium.copy(
+            shadow = androidx.compose.ui.graphics.Shadow(Amber.copy(alpha = 0.6f), blurRadius = 24f),
+        ),
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .padding(top = 64.dp)
+            .graphicsLayer {
+                val v = frame ?: p.value
+                alpha = when {
+                    v < 0.15f -> v / 0.15f
+                    v > 0.8f -> (1f - v) / 0.2f
+                    else -> 1f
+                }
+            },
+    )
 }

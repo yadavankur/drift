@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "May the Fourth", "motion": "calm",
+  "backdrop": { "glow": "fixed", "glowColors": ["#0B2A5A", "#1A0B3A"] },
+  "particles": { "shape": "circle", "count": 70, "size": [0.6, 1.6], "opacity": [0.4, 1], "colors": ["#FFFFFF", "#CFE8FF"], "speed": 0.1, "direction": "drift" },
+  "halo": { "shape": "emoji", "emoji": ["✨"], "repeat": 6, "radius": 1.32, "size": [6, 7], "spin": "slow" } }

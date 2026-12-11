@@ -46,10 +46,15 @@ class MainActivity : FragmentActivity() {
                 }
             }
             DriftTheme(shownSkin, SkinStore.shownArt()) {
+              androidx.compose.runtime.CompositionLocalProvider(
+                LocalFestival provides SkinStore.liveFestival(),
+                LocalPirate provides SkinStore.pirate(),
+              ) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     DriftApp(controllerState.value)
                     SkinHost()
                 }
+              }
             }
         }
     }

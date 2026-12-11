@@ -1763,7 +1763,7 @@ private fun ResumeBanner(track: Track, onPlay: () -> Unit, onDismiss: () -> Unit
                 "Pick up where you left off" + (source?.let { " · $it" } ?: ""),
                 color = Mist, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(track.title, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shownTitle(track.title), color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         TextButton(onClick = onDismiss) { Text("Later", color = Mist) }
         TextButton(onClick = onPlay) { Text("PLAY", color = Coral, fontWeight = FontWeight.Bold) }
@@ -1815,7 +1815,7 @@ internal fun MiniPlayer(
             TrackArt(track.title, 44.dp, corner = 10.dp, art = track.art)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(track.title, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shownTitle(track.title), color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     track.subtitle,
                     color = Mist,

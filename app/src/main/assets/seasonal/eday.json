@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "e Day", "motion": "calm",
+  "backdrop": { "glow": "fixed", "glowColors": ["#1E4A6E", "#2B2F6E"] },
+  "particles": { "shape": "emoji", "emoji": ["🧮", "📈"], "count": 6, "size": [7, 9], "opacity": [0.5, 0.8], "speed": 0.2, "direction": "drift" },
+  "halo": { "shape": "ring", "repeat": 12, "radius": 1.32, "size": [3, 4], "colors": ["#8EC5FF"], "spin": "slow" } }

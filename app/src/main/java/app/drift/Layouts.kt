@@ -592,7 +592,7 @@ fun BrutalLayout(state: PlayerState, actions: PlayerActions, motion: Motion) {
                 ) {
                     Text("UP NEXT", color = Amber, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Spacer(Modifier.width(12.dp))
-                    Text(state.upNext?.title ?: "End of queue", color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(state.upNext?.title?.let { shownTitle(it) } ?: "End of queue", color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Icon(Icons.Rounded.QueueMusic, contentDescription = "Show queue", tint = TextHi)
                 }
             }

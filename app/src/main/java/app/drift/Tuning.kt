@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -352,6 +353,9 @@ fun TuningScreen(
                 )
             }
 
+            Section("Test date")
+            TestDate()
+
             Section("Tour")
             Row(
                 Modifier
@@ -400,5 +404,53 @@ fun TuningScreen(
             ) { Text("Reset to defaults", color = Mist) }
             Spacer(Modifier.height(32.dp))
         }
+    }
+}
+
+/**
+ * Test date (#59): makes seasonal looks, fun-day moments and splashes act as if it were another day,
+ * until cleared. Nothing else in Drift reads it (not shuffle, history, timers or backups).
+ */
+@Composable
+private fun TestDate() {
+    val context = LocalContext.current
+    val date = SkinStore.testDate.value
+    val today = SkinStore.today()
+    val what = SkinStore.festival?.let { "${it.emoji} ${it.title}" }
+        ?: if (Seasonal.isPirateDay(today)) "🏴‍☠️ Talk Like a Pirate Day" else "no festival"
+    Text(
+        if (date == null) "Off: Drift uses today ($today, $what)." else "On: Drift thinks it's $date ($what) until you clear it.",
+        color = if (date == null) Mist else Amber,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Text(
+        "Looks only. Your own skin still wins, and Seasonal looks must be on.",
+        color = Mist,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Preset("Pick a date…", false) {
+            val d = date ?: java.time.LocalDate.now()
+            android.app.DatePickerDialog(context, { _, y, m, day ->
+                SkinStore.setTestDate(context, java.time.LocalDate.of(y, m + 1, day))
+            }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+        }
+        if (date != null) Preset("Clear", false) { SkinStore.setTestDate(context, null) }
+    }
+    // Jump straight to the next of each special day.
+    val now = java.time.LocalDate.now()
+    fun next(f: Festival): java.time.LocalDate {
+        val d = Seasonal.day(f, now.year)
+        return if (d < now) Seasonal.day(f, now.year + 1) else d
+    }
+    val jumps = Festival.entries.filter { it != Festival.LightsSpirits }.map { "${it.emoji} ${it.title}" to next(it) } +
+        listOf("🏴‍☠️ Pirate" to java.time.LocalDate.of(if (java.time.LocalDate.of(now.year, 9, 19) < now) now.year + 1 else now.year, 9, 19))
+    Row(
+        Modifier
+            .padding(top = 8.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for ((label, d) in jumps) Preset(label, date == d) { SkinStore.setTestDate(context, d) }
     }
 }

@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "MAR10 Day", "motion": "calm",
+  "backdrop": { "glow": "fixed", "glowColors": ["#1E5AA8", "#2E8B3E"] },
+  "particles": { "shape": "emoji", "emoji": ["🪙", "⭐"], "count": 8, "size": [7, 9], "opacity": [0.7, 0.95], "speed": 0.25, "direction": "rise" },
+  "halo": { "shape": "emoji", "emoji": ["🍄", "🪙"], "repeat": 8, "radius": 1.32, "size": [7, 8], "spin": "slow" } }

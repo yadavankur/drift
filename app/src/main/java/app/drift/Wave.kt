@@ -297,6 +297,8 @@ fun WaveSeek(
     onScrub: (Float) -> Unit,
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    /** A single colour for the whole bar, with a glowing beam over the played part (May the Fourth). */
+    tint: Color? = null,
 ) {
     val scrub by rememberUpdatedState(onScrub)
     val seek by rememberUpdatedState(onSeek)
@@ -333,7 +335,7 @@ fun WaveSeek(
             for (i in a until b) if (wave.level[i] > wave.level[best]) best = i
             var n = max(1, (wave.level[best] * 5).roundToInt())
             if (c == playCol) n = (n + (pulse * 2).roundToInt()).coerceAtMost(5)
-            val color = bands[wave.dom[best].toInt().coerceIn(0, 2)]
+            val color = tint ?: bands[wave.dom[best].toInt().coerceIn(0, 2)]
             val alpha = if ((c + 0.5f) / cols <= progress) 1f else 0.3f
             val x = colW * (c + 0.5f)
             for (k in 0 until n) {
@@ -342,6 +344,12 @@ fun WaveSeek(
             }
         }
         val px = progress * size.width
+        if (tint != null && px > 0f) {
+            // A glowing beam: wide soft light, then a bright white core.
+            drawLine(tint.copy(alpha = 0.25f), Offset(0f, mid), Offset(px, mid), 10.dp.toPx(), StrokeCap.Round)
+            drawLine(tint.copy(alpha = 0.6f), Offset(0f, mid), Offset(px, mid), 5.dp.toPx(), StrokeCap.Round)
+            drawLine(Color.White, Offset(0f, mid), Offset(px, mid), 2.dp.toPx(), StrokeCap.Round)
+        }
         drawLine(head, Offset(px, 2.dp.toPx()), Offset(px, size.height - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
     }
 }

@@ -11,13 +11,15 @@ import kotlin.math.floor
  * Dates are worked out on the phone, with no network and no date tables. The moon-based
  * festivals use the average moon cycle, which lands within a day or two; fine for a window.
  *
- * Windows (decided with Ankur, 10 Dec 2026): Christmas, Halloween, Diwali, Holi and Eid a week;
- * Lunar New Year, Mid-Autumn and Easter three days; New Year two days. When two overlap, one is
- * picked at random each time Drift starts.
+ * Windows (decided with Ankur, 10–11 Dec 2026): Christmas, Halloween, Diwali, Holi and Eid a week;
+ * Lunar New Year, Mid-Autumn and Easter three days; New Year two days; the fun days one day.
+ *
+ * Clashes: a festival's own day wins; then secular looks; otherwise one at random each time Drift
+ * starts. Diwali and Halloween together become "Lights & Spirits".
  */
-enum class Festival(val id: String, val title: String, val emoji: String) {
+enum class Festival(val id: String, val title: String, val emoji: String, val secular: Boolean = false, val oneDay: Boolean = false) {
     Christmas("christmas", "Christmas", "🎄"),
-    NewYear("newyear", "New Year", "🎆"),
+    NewYear("newyear", "New Year", "🎆", secular = true),
     Halloween("halloween", "Halloween", "🎃"),
     Easter("easter", "Easter", "🐣"),
     Diwali("diwali", "Diwali", "🪔"),
@@ -25,6 +27,47 @@ enum class Festival(val id: String, val title: String, val emoji: String) {
     Eid("eid", "Eid", "🌙"),
     LunarNewYear("lunarnewyear", "Lunar New Year", "🏮"),
     MidAutumn("midautumn", "Mid-Autumn", "🥮"),
+    /** Diwali and Halloween on the same days: diyas, marigolds and glowing pumpkins, no ghosts. */
+    LightsSpirits("lightsspirits", "Lights & Spirits", "🪔"),
+    // Fun days (11 Dec): one day each, secular.
+    EDay("eday", "e Day", "🧮", secular = true, oneDay = true),
+    Mar10("mar10", "MAR10 Day", "🍄", secular = true, oneDay = true),
+    PiDay("piday", "Pi Day", "🥧", secular = true, oneDay = true),
+    MayFourth("mayfourth", "May the Fourth", "✨", secular = true, oneDay = true),
+    TowelDay("towelday", "Towel Day", "🐋", secular = true, oneDay = true),
+    TauDay("tauday", "Tau Day", "⭕", secular = true, oneDay = true),
+    MoleDay("moleday", "Mole Day", "⚗️", secular = true, oneDay = true),
+    Fibonacci("fibonacci", "Fibonacci Day", "🌀", secular = true, oneDay = true),
+}
+
+/** A 2–3 second surprise when a song reaches a set time, on a fun day. */
+sealed class Moment {
+    /** A glowing symbol bursts out of the play button. */
+    data class Burst(val symbol: String) : Moment()
+    /** An emoji pops out and walks along the seek bar. */
+    data class Walk(val emoji: String) : Moment()
+    /** A few words fade in at the top. */
+    data class Banner(val text: String) : Moment()
+}
+
+object Moments {
+    const val LENGTH_MS = 2_500L
+
+    /** Song times (in seconds) and what happens then, for each fun day. */
+    fun of(f: Festival?): List<Pair<Int, Moment>> = when (f) {
+        Festival.PiDay -> listOf(194 to Moment.Burst("π"))               // 3:14
+        Festival.EDay -> listOf(163 to Moment.Burst("e"))                // 2:43, e = 2.718…
+        Festival.TauDay -> listOf(388 to Moment.Burst("τ"))              // 6:28
+        Festival.MoleDay -> listOf(362 to Moment.Burst("6.02"))          // 6:02
+        Festival.Fibonacci -> listOf(13, 21, 34, 55, 89, 144, 233).map { it to Moment.Burst("φ") }
+        Festival.TowelDay -> listOf(42 to Moment.Banner("Don't Panic"))  // the Answer
+        Festival.Mar10 -> listOf(190 to Moment.Walk("🍄"))               // 3:10
+        else -> emptyList()
+    }
+
+    /** The moment happening at [positionMs] (its start in seconds, and what it is), if any. */
+    fun at(f: Festival?, positionMs: Long): Pair<Int, Moment>? =
+        of(f).firstOrNull { (s, _) -> positionMs >= s * 1000L && positionMs < s * 1000L + LENGTH_MS }
 }
 
 object Seasonal {
@@ -34,6 +77,15 @@ object Seasonal {
 
     /** The festival's main day in [year] (the first, for Eid in the rare year with two). */
     fun day(f: Festival, year: Int): LocalDate = when (f) {
+        Festival.LightsSpirits -> day(Festival.Diwali, year)
+        Festival.EDay -> LocalDate.of(year, 2, 7)
+        Festival.Mar10 -> LocalDate.of(year, 3, 10)
+        Festival.PiDay -> LocalDate.of(year, 3, 14)
+        Festival.MayFourth -> LocalDate.of(year, 5, 4)
+        Festival.TowelDay -> LocalDate.of(year, 5, 25)
+        Festival.TauDay -> LocalDate.of(year, 6, 28)
+        Festival.MoleDay -> LocalDate.of(year, 10, 23)
+        Festival.Fibonacci -> LocalDate.of(year, 11, 23)
         Festival.Christmas -> LocalDate.of(year, 12, 25)
         Festival.NewYear -> LocalDate.of(year, 1, 1)
         Festival.Halloween -> LocalDate.of(year, 10, 31)
@@ -56,20 +108,55 @@ object Seasonal {
         Festival.NewYear -> day.minusDays(1)..day
         Festival.Easter, Festival.LunarNewYear, Festival.MidAutumn -> day.minusDays(1)..day.plusDays(1)
         Festival.Diwali, Festival.Holi, Festival.Eid -> day.minusDays(3)..day.plusDays(3)
+        Festival.LightsSpirits -> day..day.minusDays(1) // never on its own: see [active]
+        else -> day..day // fun days
     }
 
-    /** Every festival whose window includes [date]. */
-    fun active(date: LocalDate): List<Festival> = Festival.entries.filter { f ->
-        // Windows can cross a year end (New Year starts on 31 Dec), so look at this year and next.
-        listOf(date.year, date.year + 1).any { y ->
-            val days = if (f == Festival.Eid) eidAlFitr(y) else listOf(day(f, y))
-            days.any { date in window(f, it) }
+    /** Talk Like a Pirate Day (19 Sep): not a look; song titles roll their r's. */
+    fun isPirateDay(date: LocalDate): Boolean = date.monthValue == 9 && date.dayOfMonth == 19
+
+    /** "Saltwater Postcards" → "Saltwaterrr Postcarrrds". For showing only, never for data. */
+    fun pirate(title: String): String = buildString(title.length + 8) {
+        for (c in title) when (c) {
+            'r' -> append("rrr")
+            'R' -> append("Rrr")
+            else -> append(c)
         }
     }
 
-    /** One of today's festivals, picked at random when there's more than one. */
-    fun pick(date: LocalDate, random: kotlin.random.Random = kotlin.random.Random): Festival? =
-        active(date).takeIf { it.isNotEmpty() }?.random(random)
+    /** Every festival whose window includes [date]. Diwali with Halloween becomes Lights & Spirits. */
+    fun active(date: LocalDate): List<Festival> {
+        val on = Festival.entries.filter { f ->
+            f != Festival.LightsSpirits && listOf(date.year, date.year + 1).any { y ->
+                // Windows can cross a year end (New Year starts on 31 Dec), so look at this year and next.
+                val days = if (f == Festival.Eid) eidAlFitr(y) else listOf(day(f, y))
+                days.any { date in window(f, it) }
+            }
+        }
+        return if (Festival.Diwali in on && Festival.Halloween in on) {
+            on - Festival.Diwali - Festival.Halloween + Festival.LightsSpirits
+        } else on
+    }
+
+    /** Whether [date] is [f]'s own day (Lights & Spirits: Diwali's or Halloween's). */
+    fun isOwnDay(f: Festival, date: LocalDate): Boolean = when (f) {
+        Festival.LightsSpirits -> isOwnDay(Festival.Diwali, date) || isOwnDay(Festival.Halloween, date)
+        Festival.Eid -> eidAlFitr(date.year).contains(date)
+        else -> day(f, date.year) == date
+    }
+
+    /**
+     * Today's look: a festival on its own day wins; then secular looks; otherwise one at random
+     * (each time Drift starts).
+     */
+    fun pick(date: LocalDate, random: kotlin.random.Random = kotlin.random.Random): Festival? {
+        val on = active(date)
+        if (on.isEmpty()) return null
+        val own = on.filter { isOwnDay(it, date) }
+        val pool = own.ifEmpty { on }
+        val secular = pool.filter { it.secular }
+        return secular.ifEmpty { pool }.random(random)
+    }
 
     // ---------- the maths ----------
 

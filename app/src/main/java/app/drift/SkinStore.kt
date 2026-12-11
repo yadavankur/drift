@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,8 +104,64 @@ object SkinStore {
     val seasonal = mutableStateOf<Skin?>(null)
     /** Whether this listener wants seasonal looks (Guest follows the first listener). */
     val seasonalOn = mutableStateOf(true)
-    var festival: Festival? = null
-        private set
+    private val festivalState = mutableStateOf<Festival?>(null)
+    /** Today's festival (picked when Drift starts, or when the test date changes). */
+    val festival: Festival? get() = festivalState.value
+    /** Talk Like a Pirate Day: song titles on screen roll their r's. */
+    private val pirateDay = mutableStateOf(false)
+    /** A short splash for a fun day, once on the day. */
+    val splash = mutableStateOf<Splash?>(null)
+
+    class Splash(val emoji: String, val title: String, val line: String = "", val warp: Boolean = false)
+
+    /**
+     * Test date (hidden menu, #59): Drift's seasonal looks, moments and splashes act as if it were
+     * this day, until it's cleared. Looks only: nothing else reads it. Kept in its own file, so it's
+     * never in a backup.
+     */
+    val testDate = mutableStateOf<java.time.LocalDate?>(null)
+    private const val TEST = "drift_test"
+
+    fun today(): java.time.LocalDate = testDate.value ?: java.time.LocalDate.now()
+
+    /** The festival whose look is on screen now (not when the listener's own skin is showing). */
+    fun liveFestival(): Festival? = festivalState.value?.takeIf { seasonal.value != null && shown() == seasonal.value }
+
+    /** Whether titles should talk like a pirate right now. */
+    fun pirate(): Boolean = pirateDay.value && seasonalOn.value
+
+    fun setTestDate(context: Context, date: java.time.LocalDate?) {
+        val p = context.getSharedPreferences(TEST, Context.MODE_PRIVATE).edit()
+        if (date == null) p.remove("date") else p.putString("date", date.toString())
+        p.apply()
+        testDate.value = date
+        refreshSeason(context, testing = true)
+    }
+
+    /** Picks today's look (and pirate titles, and the splash) for [today]. */
+    private fun refreshSeason(context: Context, testing: Boolean = false) {
+        val app = context.applicationContext
+        val day = today()
+        val f = runCatching { Seasonal.pick(day) }.getOrNull()
+        festivalState.value = f
+        seasonal.value = f?.let { seasonalSkin(app, it) }
+        pirateDay.value = Seasonal.isPirateDay(day)
+        // A fun day's splash, once on the day (every time a test date is set, so it can be seen).
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val s = when {
+            pirateDay.value -> Splash("🏴‍☠️", "Talk Like a Pirate Day", "Yer song titles be rrrollin' today")
+            f != null && f.oneDay -> Splash(f.emoji, f.title, warp = f == Festival.MayFourth)
+            else -> null
+        }
+        splash.value = null
+        if (s != null && seasonalOn.value && (pirateDay.value || liveFestival() != null)) {
+            val key = "splash-$day"
+            if (testing || prefs.getString("splash_seen", null) != key) {
+                prefs.edit().putString("splash_seen", key).apply()
+                splash.value = s
+            }
+        }
+    }
 
     /** The shown skin: what's being tried, the listener's own, a seasonal look, or Drift's. */
     fun shown(): Skin = preview.value
@@ -179,14 +236,16 @@ object SkinStore {
             }
         }
         // Seasonal look: decided once per start (overlapping festivals: one at random).
-        festival = runCatching { Seasonal.pick(java.time.LocalDate.now()) }.getOrNull()
-        seasonal.value = festival?.let { seasonalSkin(app, it) }
+        testDate.value = runCatching {
+            app.getSharedPreferences(TEST, Context.MODE_PRIVATE).getString("date", null)?.let { java.time.LocalDate.parse(it) }
+        }.getOrNull()
         reload(app)
+        refreshSeason(app)
         Profiles.addListener { reload(app) }
-        // Say so once per festival a year, if it's what's showing.
+        // Say so once per festival a year, if it's what's showing (fun days get a splash instead).
         val f = festival
-        if (f != null && notice.value == null && shown() == seasonal.value) {
-            val key = "${f.id}-${java.time.LocalDate.now().year}"
+        if (f != null && !f.oneDay && notice.value == null && shown() == seasonal.value) {
+            val key = "${f.id}-${today().year}"
             if (prefs.getString("seasonal_seen", null) != key) {
                 prefs.edit().putString("seasonal_seen", key).apply()
                 notice.value = "${f.emoji} ${f.title} look is on for a few days. Turn it off any time: tap your circle, then Seasonal looks."
@@ -400,6 +459,7 @@ fun SkinHost() {
                 confirmButton = { TextButton(onClick = { SkinStore.notice.value = null }) { Text("OK", color = Coral) } },
             )
         }
+        SkinStore.splash.value?.let { s -> FunDaySplash(s) { SkinStore.splash.value = null } }
         SkinStore.preview.value?.let { s ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                 Row(
@@ -532,6 +592,68 @@ private fun GalleryCard(skin: Skin, subtitle: String, onClick: () -> Unit) {
                 for (dot in listOf(c.accent, c.accent2, c.accent3)) {
                     Box(Modifier.padding(end = 4.dp).size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A fun day's splash (#59): the day's emoji and name for about 1.5 s over Drift's own background,
+ * then gone. Tap to skip. May the Fourth gets warp streaks.
+ */
+@Composable
+private fun FunDaySplash(s: SkinStore.Splash, onDone: () -> Unit) {
+    val p = remember(s) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(s) {
+        p.animateTo(1f, androidx.compose.animation.core.tween(1700, easing = androidx.compose.animation.core.LinearEasing))
+        onDone()
+    }
+    val v = p.value
+    val alpha = when {
+        v < 0.15f -> v / 0.15f
+        v > 0.8f -> (1f - v) / 0.2f
+        else -> 1f
+    }
+    val bg = Ink
+    val streak = Foam
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = alpha }
+            .background(bg.copy(alpha = 0.96f))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onDone,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (s.warp) {
+            // Streaks rushing out from the middle, getting longer.
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val c = center
+                val far = size.maxDimension * 0.75f
+                for (i in 0 until 90) {
+                    val a = (i * 137.5f) * (Math.PI / 180).toFloat()
+                    val start = far * ((i * 0.618f) % 1f) * 0.35f + far * 0.25f * v
+                    val len = far * (0.06f + 0.5f * v) * (0.4f + (i % 7) / 10f)
+                    val dx = kotlin.math.cos(a); val dy = kotlin.math.sin(a)
+                    drawLine(
+                        if (i % 3 == 0) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f) else streak.copy(alpha = 0.6f),
+                        androidx.compose.ui.geometry.Offset(c.x + dx * start, c.y + dy * start),
+                        androidx.compose.ui.geometry.Offset(c.x + dx * (start + len), c.y + dy * (start + len)),
+                        strokeWidth = 1.5f * density,
+                    )
+                }
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(s.emoji, fontSize = androidx.compose.ui.unit.TextUnit(64f, androidx.compose.ui.unit.TextUnitType.Sp))
+            Spacer(Modifier.height(12.dp))
+            Text(s.title, color = TextHi, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            if (s.line.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(s.line, color = Mist, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -52,6 +52,40 @@ class SkinShots {
     @Test fun daylight() = shot(skin("daylight.json"))
     @Test fun paper() = shot(skin("paper.json"))
 
+    /** Fun-day moments, caught part-way through (#59). */
+    private fun moment(f: Festival, positionMs: Long, frame: Float, name: String) {
+        val r = SkinFile.read(File("src/main/assets/seasonal/${f.id}.json").readBytes()) as SkinFile.Result.Ok
+        val skin = Skin.Base.copy(name = f.title, decor = r.skin.decor)
+        paparazzi.snapshot(name = name) {
+            CompositionLocalProvider(
+                LocalInspectionMode provides true,
+                LocalFestival provides f,
+                LocalMomentFrame provides frame,
+            ) {
+                DriftTheme(skin) {
+                    NowPlaying(
+                        track = t(3, "Saltwater Postcards", "Mira Okafor"), isPlaying = true, positionMs = positionMs, durationMs = 287_000,
+                        shuffleOn = true, repeatMode = Player.REPEAT_MODE_ALL, isFavourite = true,
+                        onClose = {}, onToggle = {}, onPrev = {}, onNext = {}, onSeek = {}, onShuffle = {},
+                        onRepeat = {}, onFavourite = {}, onAddToPlaylist = {}, upNext = t(8, "Monsoon Letters", "Ravi Anand Trio"), onQueue = {},
+                        source = "Long drive home",
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun moments() {
+        moment(Festival.PiDay, 194_500, 0.3f, "momentpi")
+        moment(Festival.Mar10, 190_500, 0.4f, "momentmar10")
+        moment(Festival.TowelDay, 42_500, 0.5f, "momenttowel")
+        moment(Festival.MayFourth, 120_000, 0f, "momentmay4")
+    }
+
+    @Test fun pirate() = paparazzi.snapshot(name = "pirate") {
+        CompositionLocalProvider(LocalInspectionMode provides true, LocalPirate provides true) { DriftTheme(Skin.Base) { Now() } }
+    }
+
     /** The built-in seasonal looks (#59): Drift's colours plus each festival's shapes. */
     @Test fun seasonal() {
         for (f in Festival.entries) {

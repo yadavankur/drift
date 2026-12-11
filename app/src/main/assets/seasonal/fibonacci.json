@@ -1,0 +1,4 @@
+{ "format": "drift-skin", "version": 1, "name": "Fibonacci Day", "motion": "calm",
+  "backdrop": { "glow": "fixed", "glowColors": ["#5A4A12", "#2E4A1E"] },
+  "frame": { "shape": "petal", "around": "ring", "repeat": 34, "rings": 2, "radius": 1.08, "size": [6, 8], "colors": ["#F2C14E", "#E5A93A"], "spin": "slow" },
+  "particles": { "shape": "emoji", "emoji": ["🌻", "🐚"], "count": 5, "size": [7, 9], "opacity": [0.6, 0.9], "speed": 0.2, "direction": "drift" } }
