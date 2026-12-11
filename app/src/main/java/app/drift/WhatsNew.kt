@@ -25,6 +25,7 @@ object WhatsNew {
     data class Release(val version: String, val highlights: List<String>)
 
     val releases = listOf(
+        Release("0.56", listOf("👋 Welcome back: a quick hello in your colour when Drift starts, with the day's emoji", "Start your name with an emoji (like 🐼 Trisha) to get an emoji circle, like Guest's 👻", "Animations off turns the splashes off too")),
         Release("0.55.1", listOf("The listener sheet scrolls, so its last rows are reachable with big text or display size")),
         Release("0.55", listOf("🥧 Fun days: Pi, e, Tau, Mole, Fibonacci, MAR10, May the Fourth and Towel Day, with little surprises at just the right second", "🏴‍☠️ On 19 September, song titles talk like a pirate", "🪔 Lights & Spirits when Diwali and Halloween meet")),
         Release("0.54", listOf("☀️ Light skins: try Daylight and Paper in Choose a skin", "🚗 In the car, the heart button gets a little festive mark during seasonal looks", "Optional: the skin's emblem on real album covers in the car (tap your circle)")),
