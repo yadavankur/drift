@@ -348,13 +348,13 @@ fun DriftApp(controller: MediaController?) {
             AutoList("auto:recent", "Recently added", AutoKind.Recent,
                 tracks.sortedByDescending { it.addedSec }.take(15), "newest 15"),
             AutoList("auto:top", "Most played", AutoKind.Top,
-                PlayStats.mostPlayedMonth().mapNotNull { trackForKey(it.first) }, "3+ plays in 30 days"),
+                PlayStats.mostPlayedMonth().mapNotNull { trackForKey(it.first) }.distinctBy { it.id }, "3+ plays in 30 days"),
             AutoList("auto:history", "History", AutoKind.History,
-                PlayStats.history().mapNotNull { trackForKey(it) }, "last 50"),
+                PlayStats.history().mapNotNull { trackForKey(it) }.distinctBy { it.id }, "last 50"),
             AutoList("auto:rare", "Rarely enjoyed", AutoKind.Rare,
                 tracks.filter { Scores.rarelyEnjoyed(it.key) }.sortedWith(compareByDescending<Track> { Scores.skipCount(it.key) - Scores.finishes(it.key) }.thenBy { Scores.listening(it.key) }), "delete candidates"),
             AutoList("auto:flagged", "Flagged", AutoKind.Flagged,
-                Flags.list(context).mapNotNull { trackForKey(it) }, "for later"),
+                Flags.list(context).mapNotNull { trackForKey(it) }.distinctBy { it.id }, "for later"),
         )
     }
 
@@ -1666,6 +1666,7 @@ fun TrackList(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         header?.invoke(this)
         var lastBucket: String? = null
+        val usedKeys = HashSet<Long>() // a song listed twice must not crash the list
         list.forEachIndexed { i, t ->
             if (group != null) {
                 val b = group(t)
@@ -1674,7 +1675,7 @@ fun TrackList(
                     item(key = "h_$b") { SectionHeader(b) }
                 }
             }
-            item(key = t.id) {
+            item(key = if (usedKeys.add(t.id)) t.id else "dup-$i") {
                 TrackRow(
                     t, t.id.toString() == currentId, isPlaying,
                     subtitle = subtitleOf?.invoke(t) ?: t.subtitle,

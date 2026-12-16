@@ -84,7 +84,7 @@ class CarLibrary(private val context: Context) {
             id.startsWith("pl:") -> store.get(id.removePrefix("pl:"))?.let { store.resolve(it, byId, byKey, base) }.orEmpty()
             id == "auto:recent" -> base.sortedByDescending { it.addedSec }.take(15)
             id == "auto:top" -> PlayStats.mostPlayedMonth().mapNotNull { Catalog.trackForKey(context, it.first) }
-            id == "auto:history" -> PlayStats.history().mapNotNull { Catalog.trackForKey(context, it) }
+            id == "auto:history" -> PlayStats.history().mapNotNull { Catalog.trackForKey(context, it) }.distinctBy { it.id }
             id == "auto:flagged" -> Flags.list(context).mapNotNull { Catalog.trackForKey(context, it) }
             id.startsWith("bucket:") -> {
                 val label = id.removePrefix("bucket:")
